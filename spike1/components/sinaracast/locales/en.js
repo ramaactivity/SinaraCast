@@ -1016,8 +1016,8 @@ export const EN = {
   "Performa konten": "Content performance",
   "Dijumlahkan dari": "Totalled from",
   "konten yang metriknya terisi": "posts with metrics filled in",
-  "Belum ada metrik. Angka tertarik otomatis setelah konten terbit: Story diambil menjelang 24 jam tayang, Feed & Reels diperbarui tiap hari.":
-    "No metrics yet. Numbers are pulled automatically once content publishes: Stories just before the 24-hour mark, Feed & Reels refreshed daily.",
+  "Belum ada metrik. Angka tertarik otomatis setelah konten terbit: Story diambil menjelang 24 jam tayang, Feed, Reels & Threads diperbarui tiap hari.":
+    "No metrics yet. Numbers are pulled automatically once content publishes: Stories just before the 24-hour mark, Feed, Reels & Threads refreshed daily.",
   "Paling banyak dilihat:": "Most viewed:",
   "dilihat": "views", "jangkauan": "reach",
   "Jangkauan": "Reach", "Suka": "Likes", "Share": "Shares",
@@ -1145,4 +1145,5 @@ export const EN = {
   "Tulisan kepanjangan, maksimal {0} karakter": "Text too long, max {0} characters",
   "Tulisan, bisa ditambah sampai {0} gambar/video": "Text, optionally with up to {0} images/videos",
   "Video Threads maksimal 5 menit": "Threads videos can be at most 5 minutes",
+  "Metrik tertarik otomatis dari Instagram dan Threads per postingan": "Metrics pulled automatically from Instagram and Threads per post",
 };

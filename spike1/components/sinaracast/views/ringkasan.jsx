@@ -73,7 +73,7 @@ export function RingkasanView() {
   const app = useApp();
   const phase = app.dataLoading ? "loading" : "ready";
   const brand = app.activeBrand;
-  const accounts = app.brandAccounts || [];
+  const accounts = [...(app.brandAccounts || []), ...(app.brandThreads || [])];
   const [month, setMonth] = uRk("all");
   // Reset the month filter on brand switch (month options are per-brand).
   React.useEffect(() => { setMonth("all"); }, [app.brand]);
@@ -234,7 +234,7 @@ export function RingkasanView() {
             </div>
             {metricCt === 0 ? (
               <div style={{ fontFamily: FRk, fontSize: 12.5, color: "var(--ink-400)", lineHeight: 1.5, background: "rgba(140,144,158,.07)", borderRadius: 12, padding: "14px 16px" }}>
-                {t("Belum ada metrik. Angka tertarik otomatis setelah konten terbit: Story diambil menjelang 24 jam tayang, Feed & Reels diperbarui tiap hari.")}
+                {t("Belum ada metrik. Angka tertarik otomatis setelah konten terbit: Story diambil menjelang 24 jam tayang, Feed, Reels & Threads diperbarui tiap hari.")}
               </div>
             ) : (
               <>
@@ -272,6 +272,7 @@ const KIND_META = {
   feed: { label: "Feed", c: "#E0922A", bg: "var(--primary-100)" },
   reels: { label: "Reels", c: "var(--green-500)", bg: "var(--green-100)" },
   tiktok_video: { label: "TikTok", c: "var(--ink-500)", bg: "rgba(140,144,158,.13)" },
+  threads: { label: "Threads", c: "var(--ink-700)", bg: "rgba(140,144,158,.13)" },
 };
 const SORTS = [
   { value: "recent", label: "Terbaru" },
@@ -335,7 +336,7 @@ function PerContent({ runs, isMobile }) {
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14, flexWrap: "wrap", gap: 10 }}>
         <div>
           <div style={{ fontFamily: FRk, fontWeight: 600, fontSize: 16, color: "var(--ink-900)" }}>{t("Performa per konten")}</div>
-          <div style={{ fontFamily: FRk, fontSize: 12.5, color: "var(--ink-400)", marginTop: 2 }}>{t("Metrik tertarik otomatis dari Instagram per postingan")}</div>
+          <div style={{ fontFamily: FRk, fontSize: 12.5, color: "var(--ink-400)", marginTop: 2 }}>{t("Metrik tertarik otomatis dari Instagram dan Threads per postingan")}</div>
         </div>
         {runs.length > 1 && <div style={{ width: 178 }}><Select size="sm" value={sort} onChange={setSort} options={SORTS} /></div>}
       </div>
@@ -403,7 +404,7 @@ function RowShell({ r, grid, children }) {
     onMouseLeave: (e) => { e.currentTarget.style.boxShadow = "none"; e.currentTarget.style.borderColor = "var(--line)"; },
   };
   return r.link
-    ? <a href={`https://${r.link}`} target="_blank" rel="noreferrer" title={t("Buka di Instagram")} {...hover} style={{ ...base, textDecoration: "none", cursor: "pointer" }}>{children}</a>
+    ? <a href={`https://${r.link}`} target="_blank" rel="noreferrer" title={t("Buka postingan")} {...hover} style={{ ...base, textDecoration: "none", cursor: "pointer" }}>{children}</a>
     : <div {...hover} style={base}>{children}</div>;
 }
 

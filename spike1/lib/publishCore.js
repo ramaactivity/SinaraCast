@@ -235,6 +235,22 @@ async function igInsights(mediaId, token, sets) {
   return { _error: "unsupported metrics" };
 }
 
+// Threads post insights (needs threads_manage_insights). Stored in the same post_run
+// columns as Instagram: replies → m_comments, and reposts + quotes + shares → m_shares
+// ("dibagikan"), so Ringkasan needs no Threads-only columns. Threads has no reach/saves.
+const THREADS_API = "https://graph.threads.net/v1.0";
+export async function threadsInsights(mediaId, token) {
+  const u = new URL(`${THREADS_API}/${mediaId}/insights`);
+  u.searchParams.set("metric", "views,likes,replies,reposts,quotes,shares");
+  u.searchParams.set("access_token", token);
+  const j = await (await fetch(u)).json().catch(() => ({}));
+  if (!j.data) return { _error: j.error?.message || "no data" };
+  const v = {};
+  j.data.forEach((d) => { v[d.name] = d.values?.[0]?.value ?? d.total_value?.value ?? null; });
+  const n = (k) => Number(v[k]) || 0;
+  return { views: v.views ?? null, likes: v.likes ?? null, comments: v.replies ?? null, shares: n("reposts") + n("quotes") + n("shares") };
+}
+
 export async function refreshRunMetricsDue(svc, { limit = 4 } = {}) {
   if (!RUN_METRICS_ENABLED) return { enabled: false };
   const now = Date.now();
@@ -261,8 +277,8 @@ export async function refreshRunMetricsDue(svc, { limit = 4 } = {}) {
     if (pulled >= limit) break;
     const ch = chById[run.channel_id];
     const type = run.rule_id ? "story" : (typeBySp[run.scheduled_post_id] || "story");
-    // non-IG content can't be pulled here — freeze so it stops being a candidate
-    if (!ch || ch.platform !== "instagram" || type === "tiktok_video") {
+    // TikTok (no insights API wired) — freeze so it stops being a candidate
+    if (!ch || !["instagram", "threads"].includes(ch.platform) || type === "tiktok_video") {
       await svc.from("post_run").update({ metrics_final: true }).eq("id", run.id);
       continue;
     }
@@ -283,9 +299,11 @@ export async function refreshRunMetricsDue(svc, { limit = 4 } = {}) {
         }).eq("id", run.id);
         out.push({ run: run.id, type, ok: !v._error, error: v._error });
       } else {
-        // feed / reels: daily refresh until ~30 days old
         if (run.metrics_pulled_at && now - new Date(run.metrics_pulled_at).getTime() < 24 * 3600e3) continue;
-        const v = await igInsights(run.ig_media_id, ch.access_token, MEDIA_METRIC_SETS);
+        // feed / reels / threads: daily refresh until ~30 days old
+        const v = ch.platform === "threads"
+          ? await threadsInsights(run.ig_media_id, ch.access_token)
+          : await igInsights(run.ig_media_id, ch.access_token, MEDIA_METRIC_SETS);
         pulled++;
         const final = ageH > 30 * 24;
         if (v._error) {
@@ -644,6 +662,16 @@ export async function snapshotFollowersDue(svc) {
         u.searchParams.set("fields", "followers_count"); u.searchParams.set("access_token", c.access_token);
         const j = await (await fetch(u)).json().catch(() => ({}));
         if (Number.isFinite(j.followers_count)) { followers = j.followers_count; await svc.from("channel").update({ followers }).eq("id", c.id); }
+      } catch (_) { /* keep cached value */ }
+    }
+    // Threads exposes the follower count only through user insights (threads_manage_insights).
+    if (c.platform === "threads" && c.access_token) {
+      try {
+        const u = new URL(`${THREADS_API}/me/threads_insights`);
+        u.searchParams.set("metric", "followers_count"); u.searchParams.set("access_token", c.access_token);
+        const j = await (await fetch(u)).json().catch(() => ({}));
+        const n = j.data?.find((d) => d.name === "followers_count")?.total_value?.value;
+        if (Number.isFinite(n)) { followers = n; await svc.from("channel").update({ followers }).eq("id", c.id); }
       } catch (_) { /* keep cached value */ }
     }
     try { await svc.from("follower_snapshot").insert({ channel_id: c.id, snap_date: today, followers }); snapped++; }
