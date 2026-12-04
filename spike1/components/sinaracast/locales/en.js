@@ -853,6 +853,7 @@ export const EN = {
   "Aktif s/d": "Valid until",
   "Sambungkan ulang": "Reconnect",
   "Pindahkan ke brand lain": "Move to another brand",
+  "Belum masuk brand": "Not in a brand yet",
   "Ubah nama akun": "Rename account",
   "Hapus akun": "Remove account",
   "Hapus {0}?": "Remove {0}?",

@@ -143,8 +143,14 @@ export async function GET(request) {
     const palette = ["violet", "green", "amber", "blue", "rose", "cyan"];
     const color_token = palette[taken.size % palette.length];
 
+    // Every account lives in a brand (the UI only lists accounts inside one), so
+    // a new account gets its own brand, named after it, like the 2026-06-06 backfill.
+    const { data: br, error: brErr } = await svc.from("brand")
+      .insert({ owner_id: ownerId, name: fields.name || `@${username}`, color_token }).select("id").single();
+    if (brErr) throw new Error(brErr.message);
+
     const { error: insErr } = await svc.from("channel").insert({
-      owner_id: ownerId, slug, color_token, paused: false, ...fields,
+      owner_id: ownerId, slug, color_token, paused: false, brand_id: br.id, ...fields,
     });
     if (insErr) throw new Error(insErr.message);
     return home({ status: "connected", name: username });

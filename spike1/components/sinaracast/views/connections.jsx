@@ -258,6 +258,14 @@ export function ConnectionsView() {
             </Panel>
           ))}
 
+          {/* accounts outside any brand (e.g. their brand was deleted) stay reachable */}
+          {phase === "ready" && channels.some(c => !c.brandId) && (
+            <Panel pad={0}>
+              <div style={{ padding: app.isMobile ? "14px 14px" : "15px 18px", fontFamily: FC, fontWeight: 700, fontSize: 15.5, color: "var(--ink-900)" }}>{t("Belum masuk brand")}</div>
+              {channels.filter(c => !c.brandId).map(c => <AccountRow key={c.id} c={c} />)}
+            </Panel>
+          )}
+
           {/* Threads: only used by the Hermes agent, so it lives outside the brands */}
           {phase === "ready" && (
             <Panel pad={0}>
