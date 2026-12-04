@@ -304,6 +304,29 @@ export async function POST(request) {
     }
   } catch (_) { /* resume is best-effort; stale-sweep is the backstop */ }
 
+  // ---- due posts on a disconnected account: fail them loudly instead of leaving them
+  // 'scheduled' forever (the loops below only see connected channels). Paused accounts
+  // and owners in Mode Libur keep their posts on hold. ----
+  if (due("due_posts")) {
+    try {
+      const { data: orphans = [] } = await svc.from("scheduled_post")
+        .select("id, channel_id, post_type, channel!inner(owner_id, handle, slug, platform, token_status, paused, archived_at)")
+        .eq("status", "scheduled").lte("scheduled_at", new Date().toISOString())
+        .eq("channel.token_status", "needs_reconnect").eq("channel.paused", false).is("channel.archived_at", null);
+      const ownersOf = [...new Set((orphans || []).map((p) => p.channel.owner_id))];
+      const { data: libur = [] } = ownersOf.length ? await svc.from("app_settings").select("owner_id").in("owner_id", ownersOf).eq("pause_all", true) : { data: [] };
+      const onHold = new Set((libur || []).map((s) => s.owner_id));
+      for (const p of orphans || []) {
+        if (onHold.has(p.channel.owner_id)) continue;
+        const { data: done } = await svc.from("scheduled_post").update({ status: "failed" }).eq("id", p.id).eq("status", "scheduled").select("id").maybeSingle();
+        if (!done) continue;
+        const akun = p.channel.handle || p.channel.slug;
+        await notify(svc, { ownerId: p.channel.owner_id, channelId: p.channel_id, type: "error", title: `Postingan tidak terbit — ${akun}`,
+          body: `Akun ${akun} terputus dari ${p.channel.platform === "threads" ? "Threads" : p.channel.platform === "tiktok" ? "TikTok" : "Instagram"}. Sambungkan ulang di Manajemen Akun, lalu jadwalkan ulang postingan ini.` });
+      }
+    } catch (_) { /* best-effort; never blocks publishing */ }
+  }
+
   // ---- one-off posts (Story / Feed / Reels) due now, on eligible channels ----
   const oneoffs = [];
   const chIds = Object.keys(chById);

@@ -136,7 +136,10 @@ export async function notify(svc, { ownerId, channelId, type, title, body, runId
     await svc.from("notification").insert({
       owner_id: ownerId, channel_id: channelId || null, type, title, body, run_id: runId || null,
     });
-    await sendTelegram(svc, ownerId, `${title}\n${body}`).catch(() => {});
+    // Telegram is for what needs the owner (failures, warnings, reminders). Per-post
+    // "terbit" successes stay in the in-app bell: pushing each one to Telegram buried
+    // the 21 Nov "sambungkan ulang" alert for Tetra under dozens of success pings.
+    if (type !== "success") await sendTelegram(svc, ownerId, `${title}\n${body}`).catch(() => {});
   } catch (_) { /* alerts must never break publishing */ }
 }
 
