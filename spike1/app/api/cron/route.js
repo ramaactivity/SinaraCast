@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { svcClient, publishForRule, roleForNow, notify, publishStoryOneoff, publishFeedOneoff, publishReelsOneoff, resumeOneoffContainer, resumeRuleStory, refreshTokensDue, refreshPlanMetricsDue, refreshRunMetricsDue, snapshotFollowersDue } from "../../../lib/publishCore";
 import { publishTikTokVideoScheduled, resumeTikTokVideo } from "../../../lib/tiktokCore";
+import { publishThreadsScheduled, resumeThreads } from "../../../lib/threadsCore";
 import { safeEqual } from "../../../lib/secure";
 import { syncSpecialDaysDue, specialDayRemindersDue, specialTodayByOwner } from "../../../lib/specialDays";
 
@@ -142,13 +143,19 @@ export async function POST(request) {
     .select("id, owner_id, slug, handle, access_token, refresh_token, token_status, token_expires_at, paused, archived_at")
     .eq("platform", "tiktok").eq("token_status", "connected").eq("paused", false).is("archived_at", null);
 
-  if (!channels.length && !ttChannels.length) return NextResponse.json({ ok: true, refreshed, fired: [], note: "no eligible channels" });
+  // Threads channels publish scheduled 'threads' posts (sent from Studio Konten) only.
+  const { data: thChannels = [] } = await svc.from("channel")
+    .select("id, owner_id, slug, handle, threads_user_id, access_token, token_status, paused, archived_at")
+    .eq("platform", "threads").eq("token_status", "connected").eq("paused", false).is("archived_at", null);
 
-  const owners = [...new Set([...channels, ...ttChannels].map((c) => c.owner_id))];
+  if (!channels.length && !ttChannels.length && !thChannels.length) return NextResponse.json({ ok: true, refreshed, fired: [], note: "no eligible channels" });
+
+  const owners = [...new Set([...channels, ...ttChannels, ...thChannels].map((c) => c.owner_id))];
   const { data: settings = [] } = await svc.from("app_settings").select("owner_id, pause_all").in("owner_id", owners);
   const pausedOwners = new Set((settings || []).filter((s) => s.pause_all).map((s) => s.owner_id));
   const chById = Object.fromEntries(channels.filter((c) => !pausedOwners.has(c.owner_id)).map((c) => [c.id, c]));
   const ttById = Object.fromEntries(ttChannels.filter((c) => !pausedOwners.has(c.owner_id)).map((c) => [c.id, c]));
+  const thById = Object.fromEntries(thChannels.filter((c) => !pausedOwners.has(c.owner_id)).map((c) => [c.id, c]));
 
   const { data: rules = [] } = await svc.from("recurring_rule")
     .select("id, channel_id, name, mode, active, cadence_type, interval_days, weekdays, post_time, weekday_time, weekend_time, post_times, weekday_times, weekend_times, grace_minutes, special_behavior, start_date, end_date, created_at")
@@ -277,7 +284,7 @@ export async function POST(request) {
       .gte("created_at", staleIso) : { data: [] };
     for (const run of pending || []) {
       if (overBudget()) break;
-      const { data: ch } = await svc.from("channel").select("id, owner_id, slug, handle, platform, ig_user_id, access_token, refresh_token, token_expires_at").eq("id", run.channel_id).maybeSingle();
+      const { data: ch } = await svc.from("channel").select("id, owner_id, slug, handle, platform, ig_user_id, threads_user_id, access_token, refresh_token, token_expires_at").eq("id", run.channel_id).maybeSingle();
       if (!ch) continue;
       try {
         // Recurring-rule Story: no scheduled_post row, resume from the pool path.
@@ -289,8 +296,8 @@ export async function POST(request) {
         }
         const { data: post } = await svc.from("scheduled_post").select("id, post_type, first_comment, cover_path").eq("id", run.scheduled_post_id).maybeSingle();
         if (!post) continue;
-        const res = ch.platform === "tiktok"
-          ? await resumeTikTokVideo(svc, { channel: ch, post, run })
+        const res = ch.platform === "tiktok" ? await resumeTikTokVideo(svc, { channel: ch, post, run })
+          : ch.platform === "threads" ? await resumeThreads(svc, { channel: ch, post, run })
           : await resumeOneoffContainer(svc, { channel: ch, post, run });
         resumed.push({ oneoff: post.id, type: post.post_type, ok: res.ok, processing: res.processing, error: res.error });
       } catch (e) { resumed.push({ run: run.id, ok: false, error: String(e?.message || e) }); }
@@ -348,6 +355,28 @@ export async function POST(request) {
     }
   }
 
+  // ---- Threads posts due now, on eligible Threads channels ----
+  const threads = [];
+  const thIds = Object.keys(thById);
+  if (thIds.length && due("due_posts")) {
+    const { data: posts = [] } = await svc.from("scheduled_post")
+      .select("id, channel_id, post_type, caption, scheduled_at, status")
+      .eq("status", "scheduled").eq("post_type", "threads")
+      .lte("scheduled_at", new Date().toISOString())
+      .in("channel_id", thIds);
+    for (const post of posts || []) {
+      if (overBudget()) break; // leftover ones stay 'scheduled' → next tick picks them up
+      const channel = thById[post.channel_id];
+      try {
+        const res = await publishThreadsScheduled(svc, { channel, post });
+        if (res.skipped) continue;
+        threads.push({ oneoff: post.id, channel: channel.slug, ok: res.ok, processing: res.processing, error: res.error });
+      } catch (e) {
+        threads.push({ oneoff: post.id, channel: channel.slug, ok: false, error: String(e?.message || e) });
+      }
+    }
+  }
+
   // ---- Content Planner: refresh auto-managed IG plan metrics (best-effort; gated
   // off by default until the insights permission is granted — see publishCore). ----
   let planMetrics = { enabled: false };
@@ -378,7 +407,7 @@ export async function POST(request) {
     try { specialDays.reminders = await specialDayRemindersDue(svc); } catch (e) { specialDays.reminders = { error: String(e?.message || e) }; }
   }
 
-  return NextResponse.json({ ok: true, at: nowWib.toISOString(), ms: Date.now() - startMs, plan, refreshed, fired, expired, resumed, oneoffs, tiktoks, planMetrics, runMetrics, followers, specialDays });
+  return NextResponse.json({ ok: true, at: nowWib.toISOString(), ms: Date.now() - startMs, plan, refreshed, fired, expired, resumed, oneoffs, tiktoks, threads, planMetrics, runMetrics, followers, specialDays });
 }
 
 // allow GET for a quick manual ping/health (still secret-gated)

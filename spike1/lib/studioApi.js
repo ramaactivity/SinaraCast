@@ -11,14 +11,15 @@ const igImage = (f) => f === "jpg" || f === "jpeg";
 // Returns an error string, or null when the post can be created.
 export function checkStudioPost(p, now = new Date()) {
   if (!p || typeof p !== "object") return "Data postingan kosong";
-  if (!["story", "feed", "reels"].includes(p.post_type)) return "Jenis postingan harus story, feed, atau reels";
+  if (!["story", "feed", "reels", "threads"].includes(p.post_type)) return "Jenis postingan harus story, feed, reels, atau threads";
   if (!["draft", "scheduled"].includes(p.status)) return "Status harus draft atau scheduled";
   const media = Array.isArray(p.media) ? p.media : [];
-  if (!media.length) return "Tidak ada media";
   for (const m of media) {
     if (typeof m?.url !== "string" || !/^https:\/\//.test(m.url)) return "URL media tidak valid";
     if (!IMAGE.has(m.format) && !VIDEO.has(m.format)) return `Format ${m.format} tidak didukung`;
   }
+  if (p.post_type === "threads") return checkThreads(p, media) || checkJadwal(p, now);
+  if (!media.length) return "Tidak ada media";
   const videos = media.filter((m) => VIDEO.has(m.format)).length;
   if (p.post_type === "feed") {
     if (media.length > 10) return "Carousel maksimal 10 slide";
@@ -31,6 +32,22 @@ export function checkStudioPost(p, now = new Date()) {
   if (p.caption != null && String(p.caption).length > 2200) return "Caption lebih dari 2.200 karakter";
   const tags = String(p.caption ?? "").match(/#[\p{L}\p{N}_]+/gu)?.length ?? 0;
   if (tags > 30) return `Hashtag ${tags}, maksimal 30 (syarat Instagram)`;
+  return checkJadwal(p, now);
+}
+
+// Threads: text only, or text with 1 image/video, or a carousel of 2–20. Text max 500 characters.
+function checkThreads(p, media) {
+  const text = String(p.caption ?? "");
+  // SinaraCast has no screen to finish a Threads draft, so it must arrive scheduled.
+  if (p.status !== "scheduled") return "Postingan Threads harus langsung terjadwal (pakai jadwal)";
+  if (!media.length && !text.trim()) return "Postingan Threads butuh teks atau media";
+  if (text.length > 500) return `Teks Threads ${text.length} karakter, maksimal 500`;
+  if (media.length > 20) return "Carousel Threads maksimal 20 media";
+  if (media.some((m) => m.format === "webp")) return "Threads tidak menerima WEBP (pakai JPG atau PNG)";
+  return null;
+}
+
+function checkJadwal(p, now) {
   if (p.status === "scheduled") {
     const t = Date.parse(p.scheduled_at || "");
     if (!Number.isFinite(t)) return "Jadwal (scheduled_at) wajib untuk status scheduled";

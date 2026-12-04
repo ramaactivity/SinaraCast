@@ -273,7 +273,7 @@ export function ConnectionsView() {
                 <PlatIcon p="threads" size={22} />
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ fontFamily: FC, fontWeight: 700, fontSize: 15.5, color: "var(--ink-900)" }}>Threads</div>
-                  <div style={{ fontFamily: FC, fontSize: 11.5, color: "var(--ink-400)", marginTop: 2 }}>{t("Dipakai agen Hermes untuk posting, membalas komentar, dan ikut mengobrol di postingan orang lain. Tidak muncul di Buat Postingan.")}</div>
+                  <div style={{ fontFamily: FC, fontSize: 11.5, color: "var(--ink-400)", marginTop: 2 }}>{t("Postingan Threads dikirim dari Studio Konten. Threads Tetra juga dipakai agen Hermes untuk membalas komentar dan ikut mengobrol. Tidak muncul di Buat Postingan.")}</div>
                 </div>
                 <Button size="sm" variant="secondary" icon={<Icons.plus size={14} />} onClick={() => app.connectThreadsChannel()}>{t("Sambungkan Threads")}</Button>
               </div>

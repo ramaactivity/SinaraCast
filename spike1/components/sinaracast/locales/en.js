@@ -1096,7 +1096,7 @@ export const EN = {
   "Statistik": "Insights",
   "Pesan (DM)": "Messages (DM)",
   "Tidak aktif": "Not active",
-  "Dipakai agen Hermes untuk posting, membalas komentar, dan ikut mengobrol di postingan orang lain. Tidak muncul di Buat Postingan.": "Used by the Hermes agent to post, reply to comments, and join conversations on other people's posts. Not shown in Create Post.",
+  "Postingan Threads dikirim dari Studio Konten. Threads Tetra juga dipakai agen Hermes untuk membalas komentar dan ikut mengobrol. Tidak muncul di Buat Postingan.": "Threads posts are sent from Studio Konten. Tetra's Threads is also used by the Hermes agent to reply to comments and join conversations. Not shown in Create Post.",
   "Akun kompetitor": "Competitor accounts",
   "Bruno tidak akan membalas postingan dari akun di daftar ini.": "Bruno will never reply to posts from accounts on this list.",
   "Belum ada.": "None yet.",

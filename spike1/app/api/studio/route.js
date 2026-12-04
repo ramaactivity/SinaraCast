@@ -14,10 +14,12 @@ export const runtime = "nodejs";
 const authorized = (request) => safeEqual((request.headers.get("authorization") || "").replace(/^Bearer\s+/i, ""), process.env.STUDIO_API_TOKEN);
 const bad = (error, status = 400) => NextResponse.json({ ok: false, error }, { status });
 
-async function channelsOf(svc) {
+// Instagram by default (older Studio Konten scripts match accounts by handle, and an
+// Instagram + Threads pair shares one handle); { platform: "threads" } lists Threads.
+async function channelsOf(svc, platforms = ["instagram"]) {
   const { data, error } = await svc.from("channel")
     .select("id, owner_id, platform, slug, handle, name, token_status")
-    .in("platform", ["instagram"]).eq("token_status", "connected").is("archived_at", null);
+    .in("platform", platforms).eq("token_status", "connected").is("archived_at", null);
   if (error) throw error;
   return data || [];
 }
@@ -28,8 +30,8 @@ export async function POST(request) {
   const svc = svcClient();
   try {
     if (body?.action === "akun") {
-      const list = await channelsOf(svc);
-      return NextResponse.json({ ok: true, akun: list.map(({ id, handle, name }) => ({ id, handle, name })) });
+      const list = await channelsOf(svc, [body.platform === "threads" ? "threads" : "instagram"]);
+      return NextResponse.json({ ok: true, akun: list.map(({ id, handle, name, platform }) => ({ id, handle, name, platform })) });
     }
 
     if (body?.action === "presign") {
@@ -44,10 +46,11 @@ export async function POST(request) {
       const p = body.post || {};
       const err = checkStudioPost(p);
       if (err) return bad(err);
-      const ch = (await channelsOf(svc)).find((c) => c.id === p.channel_id);
+      const ch = (await channelsOf(svc, ["instagram", "threads"])).find((c) => c.id === p.channel_id);
       if (!ch) return bad("Akun tidak ditemukan atau belum tersambung");
+      if ((p.post_type === "threads") !== (ch.platform === "threads")) return bad("Jenis threads hanya untuk akun Threads, dan akun Threads hanya untuk jenis threads");
       const assetIds = [];
-      for (const m of p.media) {
+      for (const m of p.media || []) {
         const { data: a, error } = await svc.from("media_asset").insert({
           channel_id: ch.id, storage_path: m.url, tag: p.post_type,
           width: m.width ?? null, height: m.height ?? null, aspect_ok: true, format: m.format, bytes: m.bytes ?? null,
@@ -60,8 +63,10 @@ export async function POST(request) {
         scheduled_at: p.status === "scheduled" ? p.scheduled_at : (p.scheduled_at || null), status: p.status,
       }).select("id, status, scheduled_at").single();
       if (ep) throw ep;
-      const { error: em } = await svc.from("scheduled_post_media").insert(assetIds.map((asset_id, position) => ({ post_id: post.id, asset_id, position })));
-      if (em) throw em;
+      if (assetIds.length) { // a text-only Threads post has no media
+        const { error: em } = await svc.from("scheduled_post_media").insert(assetIds.map((asset_id, position) => ({ post_id: post.id, asset_id, position })));
+        if (em) throw em;
+      }
       return NextResponse.json({ ok: true, post: { ...post, handle: ch.handle } });
     }
 
@@ -69,7 +74,7 @@ export async function POST(request) {
       const { data, error } = await svc.from("scheduled_post").select("id, status, scheduled_at, post_type").eq("id", body.id).maybeSingle();
       if (error) throw error;
       if (!data) return bad("Postingan tidak ditemukan", 404);
-      // Latest publish attempt: the Instagram link, failure reason and the insights the engine pulls.
+      // Latest publish attempt: the Instagram/Threads link, failure reason and the insights the engine pulls.
       const { data: run } = await svc.from("post_run")
         .select("status, published_at, permalink, fail_reason, m_views, m_reach, m_likes, m_comments, m_saves, m_shares")
         .eq("scheduled_post_id", data.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
