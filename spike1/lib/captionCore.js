@@ -143,7 +143,7 @@ async function generateWithGemini(opts) {
   for (const [i, m] of models.entries()) {
     const last = i === models.length - 1;
     // An overloaded model can hang for a minute; give up early while a fallback remains.
-    try { res = await call(m, last ? 40000 : 20000); }
+    try { res = await call(m, last ? 40000 : 12000); }
     catch (e) {
       if (e?.name !== "TimeoutError") throw e;
       if (last) throw new Error("AI sedang sibuk. Coba lagi sebentar lagi.");
