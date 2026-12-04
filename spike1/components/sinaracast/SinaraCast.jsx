@@ -193,12 +193,23 @@ export default function SinaraCast() {
 
   // Handle the OAuth result coming back from the popup (postMessage) — the
   // common path: SinaraCast tab stays open, popup closes itself.
+  // "Sambungkan ulang" on @a while the browser is signed in to @b reconnects @b
+  // (4 Des: Tetra's reconnect refreshed @atapura.id instead), so say so plainly.
+  const expectRef = React.useRef(null);
   React.useEffect(() => {
     const onMsg = (ev) => {
       if (ev.origin !== window.location.origin) return;
       const d = ev.data;
       if (!d || d.type !== "sinara-oauth") return;
+      const want = expectRef.current; expectRef.current = null;
       if (d.status === "error") { showToast(t("Gagal menyambungkan: {0}", [d.error]), "error"); return; }
+      if (want && d.name && String(d.name).replace(/^@/, "").toLowerCase() !== want) {
+        alert({ title: t("Yang tersambung @{0}, bukan @{1}", [d.name, want]),
+          body: t("Browser ini sedang masuk sebagai @{0}. Keluar dulu dari akun itu di instagram.com atau threads.net, masuk sebagai @{1}, lalu klik Sambungkan ulang lagi.", [d.name, want]) });
+        setView("connections");
+        reload().catch((e) => console.error("reload after connect failed", e));
+        return;
+      }
       showToast(d.status === "reconnected" ? t("@{0} tersambung kembali ✓", [d.name]) : t("Channel @{0} tersambung ✓", [d.name]), "success");
       setView("connections");
       reload().catch((e) => console.error("reload after connect failed", e));
@@ -230,9 +241,10 @@ export default function SinaraCast() {
 
   // Brands carry LIVE accounts derived from `channels` (not the load-time snapshot),
   // so optimistic channel changes (pause, rename, archive) reflect instantly everywhere.
-  const liveBrands = brands.map((b) => ({ ...b, accounts: channels.filter((c) => c.brandId === b.id) }));
+  const liveBrands = brands.map((b) => ({ ...b, accounts: channels.filter((c) => c.brandId === b.id), threads: threadsChannels.filter((c) => c.brandId === b.id) }));
   const activeBrand = liveBrands.find((b) => b.id === brand) || null;
   const brandAccounts = activeBrand?.accounts || [];
+  const brandThreads = activeBrand?.threads || []; // Threads accounts of this brand (Kalender/Riwayat scope, not composer)
   const selectBrand = (bid) => {
     brandRef.current = bid; setBrand(bid);
     const acct = channels.filter((c) => c.brandId === bid);
@@ -267,9 +279,11 @@ export default function SinaraCast() {
       showToast(t("Gagal: {0}", [e.message || e]), "error");
     }
   };
-  const connectChannel = () => startConnect("/connect/start", "Instagram");
-  const connectTikTokChannel = () => startConnect("/connect/tiktok/start", "TikTok");
-  const connectThreadsChannel = () => startConnect("/connect/threads/start", "Threads");
+  // `expect` = handle of the account being reconnected (omit when adding a new one).
+  const expecting = (h) => { expectRef.current = typeof h === "string" ? h.replace(/^@/, "").toLowerCase() : null; };
+  const connectChannel = (h) => { expecting(h); return startConnect("/connect/start", "Instagram"); };
+  const connectTikTokChannel = (h) => { expecting(h); return startConnect("/connect/tiktok/start", "TikTok"); };
+  const connectThreadsChannel = (h) => { expecting(h); return startConnect("/connect/threads/start", "Threads"); };
 
   const postNow = async (r) => {
     showToast(t("Menerbitkan “{0}” ke Instagram…", [r.name]), "info");
@@ -304,12 +318,14 @@ export default function SinaraCast() {
   };
   const toggleChannelPause = async (c, label) => {
     const next = !c.paused;
-    setChannels(cs => cs.map(x => x.id === c.id ? { ...x, paused: next, resumeDate: next ? x.resumeDate : "" } : x));
+    const flip = (cs) => cs.map(x => x.id === c.id ? { ...x, paused: next, resumeDate: next ? x.resumeDate : "" } : x);
+    setChannels(flip); setThreadsChannels(flip);
     try {
       await setChannelPaused(c._id, next);
       showToast(next ? t("{0} dijeda", [label || c.name]) : t("{0} dilanjutkan", [label || c.name]), "info");
     } catch (e) {
-      setChannels(cs => cs.map(x => x.id === c.id ? { ...x, paused: c.paused } : x));
+      const undo = (cs) => cs.map(x => x.id === c.id ? { ...x, paused: c.paused } : x);
+      setChannels(undo); setThreadsChannels(undo);
       showToast(t("Gagal menyimpan: {0}", [e.message || e]), "error");
     }
   };
@@ -441,7 +457,7 @@ export default function SinaraCast() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang]);
 
-  const ctx = { view, params, go, channel, setChannel, brands: liveBrands, brand, activeBrand, brandAccounts, selectBrand, rules, setRules, runs, setRuns, oneoffs, plans, ideas, followerSeries, specialDays, setSpecialDays, library, notifs, setNotifs,
+  const ctx = { view, params, go, channel, setChannel, brands: liveBrands, brand, activeBrand, brandAccounts, brandThreads, selectBrand, rules, setRules, runs, setRuns, oneoffs, plans, ideas, followerSeries, specialDays, setSpecialDays, library, notifs, setNotifs,
     channels, setChannels, settings, setSettings, profile, pauseAll: settings.pauseAll, toast: showToast, confirm, alert,
     updateRule, deleteRule, markRead, markAllRead, postNow, session, signOut, dataLoading, reload,
     toggleRuleActive, toggleChannelPause, togglePauseAll, connectChannel, connectTikTokChannel, connectThreadsChannel, threadsChannels, saveSettings,

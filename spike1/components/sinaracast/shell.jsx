@@ -81,7 +81,7 @@ export function Sidebar({ mobile, open, onClose }) {
             <BrandAvatar brand={brandAv(brandObj.name)} size={32} />
             <div style={{ flex: 1, textAlign: "left", minWidth: 0 }}>
               <div style={{ fontFamily: FS, fontWeight: 600, fontSize: 13, color: "var(--ink-900)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{brandObj.name}</div>
-              <div style={{ fontFamily: FS, fontSize: 10.5, color: "var(--ink-400)" }}>{t("{0} akun sosial media", [accounts.length])}</div>
+              <div style={{ fontFamily: FS, fontSize: 10.5, color: "var(--ink-400)" }}>{t("{0} akun sosial media", [accounts.length + (app.brandThreads || []).length])}</div>
             </div>
             <Icons.chevDown size={16} style={{ color: "var(--ink-400)", transform: swOpen ? "rotate(180deg)" : "none", transition: "transform .15s" }} />
           </button>
@@ -99,8 +99,8 @@ export function Sidebar({ mobile, open, onClose }) {
                       <div style={{ flex: 1, textAlign: "left", minWidth: 0 }}>
                         <div style={{ fontFamily: FS, fontWeight: 600, fontSize: 12.5, color: "var(--ink-900)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{br.name}</div>
                         <div style={{ fontFamily: FS, fontSize: 10, color: "var(--ink-400)", display: "flex", alignItems: "center", gap: 4, marginTop: 1 }}>
-                          {(br.accounts || []).slice(0, 6).map(a => <PlatIcon key={a.id} p={a.platform} size={13} />)}
-                          <span style={{ marginLeft: 2 }}>{t("{0} akun", [(br.accounts || []).length])}</span>
+                          {[...(br.accounts || []), ...(br.threads || [])].slice(0, 6).map(a => <PlatIcon key={a._id || a.id} p={a.platform} size={13} />)}
+                          <span style={{ marginLeft: 2 }}>{t("{0} akun", [(br.accounts || []).length + (br.threads || []).length])}</span>
                         </div>
                       </div>
                       {on && <Icons.check size={16} style={{ color: "var(--primary-500)" }} />}

@@ -136,8 +136,14 @@ export async function GET(request) {
     let slug = base, n = 2;
     while (taken.has(slug)) slug = `${base}-${n++}`;
 
+    // Join the brand of this owner's Instagram account with the same handle (an IG + Threads
+    // pair shares one username); otherwise it waits in the Threads panel to be moved.
+    const { data: twin } = await svc.from("channel").select("brand_id")
+      .eq("owner_id", ownerId).eq("platform", "instagram").eq("handle", fields.handle).is("archived_at", null)
+      .not("brand_id", "is", null).limit(1).maybeSingle();
+
     const { error: insErr } = await svc.from("channel").insert({
-      owner_id: ownerId, slug, color_token: "violet", paused: false, ...fields,
+      owner_id: ownerId, slug, color_token: "violet", paused: false, brand_id: twin?.brand_id || null, ...fields,
     });
     if (insErr) throw new Error(insErr.message);
     return home({ status: "connected", name: username });

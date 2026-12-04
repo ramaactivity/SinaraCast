@@ -8,6 +8,7 @@ import {
   EmptyState, Skeleton, Progress, SectionTitle, Modal, Segmented, Sparkline,
 } from "../ui";
 import { t } from "../i18n";
+import { PLATFORM } from "./contentEditor";
 const { useState: uAc } = React;
 const FA = "var(--font)";
 
@@ -29,11 +30,13 @@ export function ActivityView() {
   React.useEffect(() => { setFilter("all"); }, [app.brand]);
 
   // scoped to the active brand's accounts
-  const brandAccts = app.brandAccounts || [];
+  const brandAccts = [...(app.brandAccounts || []), ...(app.brandThreads || [])]; // Threads runs too
   const brandSlugs = new Set(brandAccts.map(a => a.id));
   const runs = app.runs.filter(r => brandSlugs.has(r.ch) && (filter === "all" || r.ch === filter));
   const openRun = app.runs.find(r => r.id === open);
-  const filters = [{ value: "all", label: t("Semua") }, ...brandAccts.map(a => ({ value: a.id, label: a.handle }))];
+  const filters = [{ value: "all", label: t("Semua") }, ...brandAccts.map(a => ({ value: a.id,
+    // Same handle on two platforms (IG + Threads) → name the platform so the tabs differ.
+    label: brandAccts.filter(b => b.handle === a.handle).length > 1 ? `${PLATFORM[a.platform]?.label || a.platform} · ${a.handle}` : a.handle }))];
 
   return (
     <div>
@@ -54,7 +57,7 @@ export function ActivityView() {
               </div>
               )}
               {runs.map(r => {
-                const b = brandFor(r.ch, app.channels);
+                const b = brandFor(r.ch, [...app.channels, ...(app.threadsChannels || [])]);
                 const tfull = r.actual !== "—" ? r.actual : r.sched;
                 const tstr = tfull.split(", ")[1] || tfull;
                 return (
@@ -196,7 +199,7 @@ function StorageCard() {
 function RunDetail({ run, onClose }) {
   const app = useApp();
   if (!run) return null;
-  const b = brandFor(run.ch, app.channels);
+  const b = brandFor(run.ch, [...app.channels, ...(app.threadsChannels || [])]);
   const row = (label, val, mono) => (
     <div style={{ display: "flex", justifyContent: "space-between", gap: 16, padding: "10px 0", borderBottom: "1px solid var(--line)" }}>
       <span style={{ fontFamily: FA, fontSize: 12.5, color: "var(--ink-400)" }}>{label}</span>

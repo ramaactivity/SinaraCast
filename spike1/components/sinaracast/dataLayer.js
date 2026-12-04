@@ -189,8 +189,8 @@ export async function loadAll() {
   const ideasRaw = at(14) || [];
 
   const slugById = Object.fromEntries((channelsRaw || []).map((c) => [c.id, c.slug]));
-  // Threads accounts only serve the Hermes agent (/api/mcp): kept out of `channels`
-  // so composer/rules/calendar never treat them as a publishing target.
+  // Threads accounts stay out of `channels` so the composer/rules never offer them
+  // (Threads posts arrive from Studio Konten). Brands list them separately as `threads`.
   const allChannels = (channelsRaw || []).map(mapChannel);
   const channels = allChannels.filter((c) => c.platform !== "threads");
   const threadsChannels = allChannels.filter((c) => c.platform === "threads");
@@ -200,6 +200,7 @@ export async function loadAll() {
   const brands = (brandsRaw || []).map((br) => ({
     id: br.id, name: br.name, avatarEmoji: br.avatar_emoji || null, colorToken: br.color_token || null,
     accounts: channels.filter((c) => c.brandId === br.id),
+    threads: threadsChannels.filter((c) => c.brandId === br.id),
   }));
 
   // pools + image counts per rule (for "X gambar" + cycle) + first thumbnail
@@ -290,7 +291,7 @@ export async function loadAll() {
   const ruleNameById = Object.fromEntries((rulesRaw || []).map((r) => [r.id, r.name]));
   // One-off posts have no rule — label a run by its caption (or type) instead of "(jadwal dihapus)".
   const schedById = Object.fromEntries((schedRaw || []).map((s) => [s.id, s]));
-  const oneoffTypeLabel = (s) => s.post_type === "feed" ? t("Feed (sekali)") : s.post_type === "reels" ? t("Reels (sekali)") : s.post_type === "tiktok_video" ? t("Video TikTok (sekali)") : t("Story (sekali)");
+  const oneoffTypeLabel = (s) => s.post_type === "feed" ? t("Feed (sekali)") : s.post_type === "reels" ? t("Reels (sekali)") : s.post_type === "tiktok_video" ? t("Video TikTok (sekali)") : s.post_type === "threads" ? t("Threads (sekali)") : t("Story (sekali)");
   const oneoffLabel = (s) => (s.caption && s.caption.trim()) ? s.caption.trim().slice(0, 40) : oneoffTypeLabel(s);
   const POOL_LABEL = { weekday: "Weekday", weekend: "Weekend", single: "Pool" };
   const RUN_STATUS = { published: "Published", failed: "Failed", publishing: "Publishing", pending: "Publishing", skipped: "Skipped" };
@@ -335,8 +336,9 @@ export async function loadAll() {
     return {
       id: s.id, ch: slugById[s.channel_id] || "", day: d.getUTCDate(), seriesId: s.series_id || null,
       ym: `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}`,
-      type: s.post_type === "feed" ? "Feed" : s.post_type === "reels" ? "Reels" : s.post_type === "tiktok_video" ? "TikTok" : "Story",
-      title: s.caption ? s.caption.slice(0, 40) : (s.post_type === "feed" ? "Feed post" : s.post_type === "tiktok_video" ? "Video TikTok" : "Story"),
+      type: s.post_type === "feed" ? "Feed" : s.post_type === "reels" ? "Reels" : s.post_type === "tiktok_video" ? "TikTok" : s.post_type === "threads" ? "Threads" : "Story",
+      title: s.caption ? s.caption.slice(0, 40) : (s.post_type === "feed" ? "Feed post" : s.post_type === "tiktok_video" ? "Video TikTok" : s.post_type === "threads" ? "Threads" : "Story"),
+      caption: s.caption || "",
       time: `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`,
       status: SCHED_STATUS[s.status] || "Scheduled",
     };
@@ -997,6 +999,15 @@ export async function deleteScheduledPost(id, { scope = "one" } = {}) {
   }
   const { error } = await supabase.from("scheduled_post").delete().eq("id", id);
   if (error) throw error;
+}
+
+// Cancel a post that has not started publishing. Kept as 'canceled' (not deleted) so
+// Studio Konten, which sent it, still finds it and shows it as cancelled.
+export async function cancelScheduledPost(id) {
+  const { data, error } = await supabase.from("scheduled_post").update({ status: "canceled" })
+    .eq("id", id).in("status", ["draft", "scheduled"]).select("id").maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error(t("Sudah diproses, tidak bisa dibatalkan"));
 }
 
 // Update a rule's scalar fields (no pool/image changes).

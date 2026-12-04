@@ -6,6 +6,7 @@ import { Topbar } from "../shell";
 import { BRANDS, BrandAvatar, Panel, Button, IconButton, Status, EmptyState, Skeleton, Segmented, Select, Modal, SectionTitle, PlatIcon } from "../ui";
 import { PLATFORM } from "./contentEditor";
 import { t } from "../i18n";
+import { cancelScheduledPost } from "../dataLayer";
 const { useState: uCa } = React;
 const FCa = "var(--font)";
 
@@ -80,7 +81,9 @@ const ST_C = {
 };
 const stColor = (s) => ST_C[s] || { dot: "var(--st-scheduled)", bg: "var(--st-scheduled-bg)" };
 // A one-off's implied platform (recurring runs are always Instagram).
-const oneoffPlatform = (o) => o.type === "TikTok" ? "tiktok" : "instagram";
+const oneoffPlatform = (o) => o.type === "TikTok" ? "tiktok" : o.type === "Threads" ? "threads" : "instagram";
+// Threads accounts live outside app.channels (the composer never offers them).
+const allChannels = (app) => [...app.channels, ...(app.threadsChannels || [])];
 
 export function CalendarView() {
   const app = useApp();
@@ -92,6 +95,7 @@ export function CalendarView() {
   const [statFilter, setStatFilter] = uCa("all");  // planner status
   const [mode, setMode] = uCa("month");            // month | week | list
   const [sel, setSel] = uCa(null);                 // {day, items}
+  const [thPost, setThPost] = uCa(null);           // Threads one-off opened in its detail dialog
   const [monthOffset, setMonthOffset] = uCa(0);    // 0 = current month
   // Reset filters when the brand changes — an account/status filter from another
   // brand is meaningless here and would blank the calendar.
@@ -115,7 +119,7 @@ export function CalendarView() {
   const projectFrom = monthOffset > 0 ? 1 : monthOffset < 0 ? Infinity : TODAY;
 
   // Everything is scoped to the active BRAND (workspace); `filter` narrows to one account.
-  const brandAccts = app.brandAccounts || [];
+  const brandAccts = [...(app.brandAccounts || []), ...(app.brandThreads || [])];
   const brandSlugs = new Set(brandAccts.map(a => a.id));
   const inScope = (slug) => brandSlugs.has(slug) && (filter === "all" || slug === filter);
   const statusActive = statFilter !== "all";       // a planner-status filter hides runs/one-offs (they're not plan-pipeline items)
@@ -189,6 +193,7 @@ export function CalendarView() {
 
   const openItem = (it) => {
     if (it.kind === "plan") app.go("contentEditor", { id: it.id, ch: it.ch });
+    else if (it.kind === "oneoff" && it.type === "Threads") setThPost(it); // the composer can't edit Threads posts
     else if (it.kind === "oneoff") app.go("composer", { ch: it.ch, postId: it.id });
     else app.go("rules");
   };
@@ -268,7 +273,7 @@ export function CalendarView() {
 
   // ---- agenda row (mobile + desktop List mode) ----
   const AgendaRow = ({ it }) => {
-    const b = brandFor(it.ch, app.channels);
+    const b = brandFor(it.ch, allChannels(app));
     const isPlan = it.kind === "plan";
     const pm = isPlan ? platMeta(it.platform) : null;
     return (
@@ -410,6 +415,7 @@ export function CalendarView() {
         : <div style={{ flex: 1, minHeight: 0, display: "flex", gap: 16 }}>{calendarPanel}<div style={{ width: 248, flex: "0 0 auto", overflowY: "auto" }} className="sc-scroll">{summaryRail}</div></div>)}
 
       <DayModal sel={sel} ym={ym} monthLabel={MONTH} onClose={() => setSel(null)} openItem={openItem} createForDay={createForDay} />
+      <ThreadsPostModal post={thPost} monthLabel={MONTH} onClose={() => setThPost(null)} />
     </div>
   );
 }
@@ -510,6 +516,41 @@ function SummaryRail({ compact, monthLabel, total, byStatus, byPlatform, digest,
 }
 const subhead = { fontFamily: FCa, fontSize: 10.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--ink-400)" };
 
+// A scheduled Threads post (sent from Studio Konten): read-only text + cancel while it is still waiting.
+function ThreadsPostModal({ post, monthLabel, onClose }) {
+  const app = useApp();
+  const [busy, setBusy] = uCa(false);
+  if (!post) return null;
+  const acct = allChannels(app).find(c => c.id === post.ch);
+  const cancel = () => app.confirm({
+    title: t("Batalkan postingan Threads ini?"), danger: true, confirmLabel: t("Batalkan postingan"),
+    body: t("Postingan tidak akan terbit. Studio Konten ikut melihatnya sebagai dibatalkan."),
+    onConfirm: async () => {
+      setBusy(true);
+      try { await cancelScheduledPost(post.id); await app.reload(); app.toast(t("Postingan dibatalkan"), "success"); onClose(); }
+      catch (e) { app.toast(t("Gagal: {0}", [e.message || e]), "error"); }
+      setBusy(false);
+    },
+  });
+  return (
+    <Modal open={!!post} onClose={onClose} width={480}>
+      <div style={{ padding: 24 }}>
+        <SectionTitle sub={`${pad2(post.day)} ${monthLabel} · ${post.time} WIB`} right={<Status s={post.status} />}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><PlatIcon p="threads" size={18} />{acct?.handle || post.ch}</span>
+        </SectionTitle>
+        <div style={{ fontFamily: FCa, fontSize: 13.5, lineHeight: 1.55, color: "var(--ink-900)", whiteSpace: "pre-wrap", overflowWrap: "anywhere", background: "var(--panel)", border: "1px solid var(--line)", borderRadius: 13, padding: "12px 14px", maxHeight: 320, overflowY: "auto" }}>
+          {post.caption || <span style={{ color: "var(--ink-400)" }}>{t("(tanpa teks)")}</span>}
+        </div>
+        <div style={{ fontFamily: FCa, fontSize: 12, color: "var(--ink-400)", marginTop: 10 }}>{t("Dikirim dari Studio Konten. Ubah isinya di sana lalu kirim ulang.")}</div>
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 18 }}>
+          <Button variant="ghost" onClick={onClose}>{t("Tutup")}</Button>
+          {post.status === "Scheduled" && <Button variant="danger" disabled={busy} onClick={cancel}>{busy ? t("Membatalkan…") : t("Batalkan postingan")}</Button>}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 function DayModal({ sel, ym, monthLabel, onClose, openItem, createForDay }) {
   const app = useApp();
   if (!sel) return null;
@@ -523,7 +564,7 @@ function DayModal({ sel, ym, monthLabel, onClose, openItem, createForDay }) {
         {sel.items.length === 0 && <div style={{ padding: "20px 0", textAlign: "center", fontFamily: FCa, fontSize: 13, color: "var(--ink-400)" }}>{t("Belum ada apa pun di hari ini. Buat konten untuk mulai merencanakan.")}</div>}
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {sel.items.map((it, i) => {
-            const b = brandFor(it.ch, app.channels);
+            const b = brandFor(it.ch, allChannels(app));
             const isPlan = it.kind === "plan";
             const pm = isPlan ? platMeta(it.platform) : null;
             const tag = isPlan ? pm.label : it.kind === "oneoff" ? `${it.type} · sekali` : "Rutin";

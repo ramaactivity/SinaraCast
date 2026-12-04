@@ -126,7 +126,7 @@ export function ConnectionsView() {
   ];
 
   const nameOf = (c) => acctStyle(c).name;
-  const reconnect = (c) => (c?.platform === "tiktok" ? app.connectTikTokChannel() : c?.platform === "threads" ? app.connectThreadsChannel() : app.connectChannel());
+  const reconnect = (c) => (c?.platform === "tiktok" ? app.connectTikTokChannel() : c?.platform === "threads" ? app.connectThreadsChannel(c.handle) : app.connectChannel(c?.handle));
 
   const saveBrandName = async (name, brandObj) => {
     try {
@@ -142,7 +142,7 @@ export function ConnectionsView() {
   };
   const removeBrand = (br) => app.confirm({
     title: t("Hapus brand \"{0}\"?", [br.name]), danger: true, confirmLabel: t("Hapus brand"),
-    body: br.accounts.length ? t("{0} akun akan lepas dari brand ini (akunnya tidak ikut terhapus).", [br.accounts.length]) : t("Brand kosong ini akan dihapus."),
+    body: br.accounts.length + (br.threads || []).length ? t("{0} akun akan lepas dari brand ini (akunnya tidak ikut terhapus).", [br.accounts.length + (br.threads || []).length]) : t("Brand kosong ini akan dihapus."),
     consequence: t("Rencana konten milik brand ini ikut terhapus. Tindakan ini tidak bisa dibatalkan."),
     onConfirm: async () => { try { await deleteBrand(br.id); await app.reload(); app.toast(t("Brand dihapus"), "success"); } catch (e) { app.toast(t("Gagal: {0}", [e.message || e]), "error"); } },
   });
@@ -152,7 +152,7 @@ export function ConnectionsView() {
   // under the handle.
   const AccountRow = ({ c }) => {
     const b = acctStyle(c);
-    const isTh = c.platform === "threads"; // agent-only: no pause, brand move, or rename
+    const isTh = c.platform === "threads"; // no follower count or rename for Threads
     const st = c.paused ? "Paused" : c.status;
     const stColor = (ST[st] || ST.Skipped)[0];
     const broken = c.status === "Needs reconnect" || c.status === "Expiring";
@@ -191,13 +191,13 @@ export function ConnectionsView() {
         <div style={{ display: "flex", gap: 6, alignItems: "center", flex: "0 0 auto" }}>
           {broken
             ? <Button size="sm" variant={c.status === "Needs reconnect" ? "danger" : "secondary"} icon={<Icons.retry size={15} />} onClick={() => reconnect(c)}>{t("Sambungkan ulang")}</Button>
-            : !isTh && <Button size="sm" variant={c.paused ? "primary" : "secondary"} icon={c.paused ? <Icons.play size={14} /> : <Icons.pause size={14} />} onClick={() => app.toggleChannelPause(c, nameOf(c))}>{c.paused ? t("Lanjutkan") : t("Jeda")}</Button>}
+            : <Button size="sm" variant={c.paused ? "primary" : "secondary"} icon={c.paused ? <Icons.play size={14} /> : <Icons.pause size={14} />} onClick={() => app.toggleChannelPause(c, nameOf(c))}>{c.paused ? t("Lanjutkan") : t("Jeda")}</Button>}
           <div data-acct-menu style={{ position: "relative" }}>
             <IconButton size={34} icon={<Icons.more size={18} />} tip={t("Lainnya")} active={menuOpen} onClick={() => setOpenMenu(menuOpen ? null : c._id)} />
             {menuOpen && (
               <div style={{ position: "absolute", top: "calc(100% + 4px)", right: 0, zIndex: 50, background: "var(--veil)", borderRadius: 13, boxShadow: "var(--shadow-lg)", border: "1px solid var(--line)", padding: 5, width: 220, animation: "scPop .14s" }}>
                 {!broken && <Menu icon={<Icons.retry size={16} />} onClick={pick(() => reconnect(c))}>{t("Sambungkan ulang")}</Menu>}
-                {!isTh && <Menu icon={<Icons.swap size={16} />} onClick={pick(() => setMoveAcct(c))}>{t("Pindahkan ke brand lain")}</Menu>}
+                <Menu icon={<Icons.swap size={16} />} onClick={pick(() => setMoveAcct(c))}>{t("Pindahkan ke brand lain")}</Menu>
                 {!isTh && <Menu icon={<Icons.edit size={16} />} onClick={pick(() => setEditAcct(c))}>{t("Ubah nama akun")}</Menu>}
                 <div style={{ height: 1, background: "var(--line)", margin: "4px 0" }} />
                 <Menu icon={<Icons.trash size={16} />} danger onClick={pick(() => app.confirm({
@@ -245,16 +245,16 @@ export function ConnectionsView() {
                 <BrandAvatar brand={brandAv(br.name)} size={32} />
                 <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", rowGap: 4 }}>
                   <span style={{ fontFamily: FC, fontWeight: 700, fontSize: 15.5, color: "var(--ink-900)", letterSpacing: "-.01em" }}>{br.name}</span>
-                  <span style={{ fontFamily: FC, fontSize: 11, fontWeight: 600, color: "var(--ink-500)", background: "rgba(140,144,158,.13)", padding: "2px 9px", borderRadius: 999 }}>{t("{0} akun", [br.accounts.length])}</span>
+                  <span style={{ fontFamily: FC, fontSize: 11, fontWeight: 600, color: "var(--ink-500)", background: "rgba(140,144,158,.13)", padding: "2px 9px", borderRadius: 999 }}>{t("{0} akun", [br.accounts.length + (br.threads || []).length])}</span>
                   {br.id === app.brand && <span style={{ fontFamily: FC, fontSize: 10.5, fontWeight: 600, color: "var(--primary-600, #b8338a)", background: "var(--primary-100)", padding: "2px 8px", borderRadius: 999 }}>{t("aktif")}</span>}
                 </div>
                 <span style={{ flex: 1 }} />
                 <IconButton size={32} icon={<Icons.edit size={16} />} tip={t("Ubah nama brand")} onClick={() => setNameModal({ mode: "rename", brand: br })} />
                 <IconButton size={32} icon={<Icons.trash size={16} />} tone="danger" tip={t("Hapus brand")} onClick={() => removeBrand(br)} />
               </div>
-              {br.accounts.length === 0
+              {br.accounts.length + (br.threads || []).length === 0
                 ? <div style={{ borderTop: "1px solid var(--line-soft)", padding: "14px 18px", fontFamily: FC, fontSize: 12.5, color: "var(--ink-400)", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>{t("Belum ada akun di brand ini.")}<Button size="sm" variant="secondary" icon={<Icons.plus size={14} />} onClick={() => app.connectChannel()}>{t("Tambah Instagram")}</Button><Button size="sm" variant="secondary" icon={<Icons.plus size={14} />} onClick={() => app.connectTikTokChannel()}>TikTok</Button></div>
-                : br.accounts.map(c => <AccountRow key={c.id} c={c} />)}
+                : [...br.accounts, ...(br.threads || [])].map(c => <AccountRow key={c._id} c={c} />)}
             </Panel>
           ))}
 
@@ -277,7 +277,7 @@ export function ConnectionsView() {
                 </div>
                 <Button size="sm" variant="secondary" icon={<Icons.plus size={14} />} onClick={() => app.connectThreadsChannel()}>{t("Sambungkan Threads")}</Button>
               </div>
-              {(app.threadsChannels || []).map(c => <AccountRow key={c._id} c={c} />)}
+              {(app.threadsChannels || []).filter(c => !c.brandId).map(c => <AccountRow key={c._id} c={c} />)}
               <KompetitorList />
             </Panel>
           )}

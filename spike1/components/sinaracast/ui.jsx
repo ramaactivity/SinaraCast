@@ -507,7 +507,8 @@ export function NumberField({ value, onChange, min = 0, max = 9999, step = 1, su
 /* ---------------- Segmented control / Tabs ---------------- */
 export function Segmented({ options, value, onChange, full }) {
   return (
-    <div style={{ display: "inline-flex", background: "rgba(140,144,158,.1)", borderRadius: 12, padding: 4, gap: 3, width: full ? "100%" : "auto" }}>
+    <div style={{ display: "inline-flex", background: "rgba(140,144,158,.1)", borderRadius: 12, padding: 4, gap: 3, width: full ? "100%" : "auto",
+      maxWidth: "100%", overflowX: "auto", scrollbarWidth: "none" /* too many tabs on a phone → swipe, not clip */ }}>
       {options.map(o => {
         const v = o.value ?? o, on = v === value;
         return (
