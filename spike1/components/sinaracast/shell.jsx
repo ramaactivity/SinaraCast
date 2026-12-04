@@ -261,15 +261,18 @@ export function Topbar({ title, sub, right }) {
   }
 
   return (
-    <header style={{ ...stickyBase, display: "flex", alignItems: "center", gap: 16, padding: "18px var(--content-pad) 12px" }}>
+    <header style={{ ...stickyBase, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 16, rowGap: 12, padding: "18px var(--content-pad) 12px" }}>
       {feather}
-      <div style={{ flex: 1, minWidth: 0 }}>
+      {/* Title keeps a readable width; when the actions don't fit beside it they wrap below. */}
+      <div style={{ flex: "1 1 200px", minWidth: 0 }}>
         <div style={{ fontFamily: FS, fontWeight: 600, fontSize: 23, color: "var(--ink-900)", letterSpacing: "-.01em" }}>{title}</div>
         {sub && <div style={{ fontFamily: FS, fontSize: 13, color: "var(--ink-400)", marginTop: 2 }}>{sub}</div>}
       </div>
-      {right}
-      <LangSwitch />
-      {bell}
+      <div style={{ display: "flex", alignItems: "center", gap: 16, marginLeft: "auto" }}>
+        {right}
+        <LangSwitch />
+        {bell}
+      </div>
     </header>
   );
 }

@@ -4,13 +4,16 @@ import { Icons } from "../icons";
 import { useApp } from "../store";
 import { Topbar } from "../shell";
 import { uploadPoolImage, uploadReelVideo, createScheduledPost, loadScheduledPost, updateScheduledPost, deleteScheduledPost, loadContentPlan, linkPlanToOneoff, updateChannelPersona } from "../dataLayer";
-import { BRANDS, BrandAvatar, Panel, Button, Field, Textarea, TimeField, DateField, MultiDateCalendar, Checkbox, MediaThumb, SectionTitle, Spinner, Select, Status, Segmented, Slider } from "../ui";
+import { BRANDS, BrandAvatar, Panel, Button, Field, Textarea, TimeField, DateField, MultiDateCalendar, Checkbox, MediaThumb, SectionTitle, Spinner, Select, Status, Segmented, Slider, PlatIcon } from "../ui";
 import { Lightbox } from "../lightbox";
 import { t } from "../i18n";
 const { useState: uCo, useRef, useEffect } = React;
 const FCo = "var(--font)";
 const MAX_VIDEO_MB = 300; // IG video; >48 MB detours to R2 (Supabase free caps at 50)
 const TIKTOK_MAX_MB = 50;  // TikTok pulls from URL — unverified domains are gated, keep on Supabase
+const THREADS_MAX_MEDIA = 20, THREADS_MAX_SEC = 300, THREADS_CAP = 500; // Threads API limits
+const PLAT_NAME = { instagram: "Instagram", tiktok: "TikTok", threads: "Threads" };
+const defaultType = (platform) => platform === "tiktok" ? "tiktok_video" : platform === "threads" ? "threads" : "story";
 // True if the file is a video we can publish. Some browsers (and iOS picking a
 // .MOV from Files) report an empty file.type, so fall back to the extension.
 const isVideoFile = (f) => ["video/mp4", "video/quicktime"].includes(f?.type) || /\.(mov|mp4|m4v)$/i.test(f?.name || "");
@@ -194,12 +197,14 @@ export function ComposerView() {
   const planId = app.params.planId || null; // present → creating a one-off FOR a content_plan (hybrid link)
   const [chId, setChId] = uCo(app.params.ch || app.channel);
   // resolve within the active brand's accounts (avoid falling back to another brand's channel)
-  const accts = app.brandAccounts || [];
+  // Threads accounts are postable here too, but never become the sidebar's active account.
+  const accts = [...(app.brandAccounts || []), ...(app.brandThreads || [])];
   const channel = accts.find(c => c.id === chId) || accts.find(c => c.id === app.channel) || accts[0];
-  const b = brandFor(channel?.id, app.channels);
+  const b = brandFor(channel?.id, [...app.channels, ...(app.threadsChannels || [])]);
   const isTikTok = channel?.platform === "tiktok";
+  const isThreads = channel?.platform === "threads";
 
-  const [type, setType] = uCo(channel?.platform === "tiktok" ? "tiktok_video" : "story");
+  const [type, setType] = uCo(defaultType(channel?.platform));
   const [media, setMedia] = uCo([]); // [{ storage_path, url, width, height, format, bytes, aspect_ok, assetId? }]
   const [caption, setCaption] = uCo("");
   const [firstComment, setFirstComment] = uCo("");
@@ -239,7 +244,7 @@ export function ComposerView() {
     let active = true;
     loadScheduledPost(postId).then(({ post, media: m, coverUrl, seriesDates }) => {
       if (!active || !post) { if (active) setLoading(false); return; }
-      setType(["feed", "reels", "tiktok_video"].includes(post.post_type) ? post.post_type : "story");
+      setType(["feed", "reels", "tiktok_video", "threads"].includes(post.post_type) ? post.post_type : "story");
       setCaption(post.caption || "");
       setFirstComment(post.first_comment || "");
       setOrigStatus(post.status);
@@ -294,8 +299,8 @@ export function ComposerView() {
   // TikTok account's creator_info (allowed privacy + disabled interactions).
   useEffect(() => {
     if (postId) return; // edit mode keeps the saved type
-    if (isTikTok && type !== "tiktok_video") setType("tiktok_video");
-    if (!isTikTok && type === "tiktok_video") setType("story");
+    const want = defaultType(channel?.platform);
+    if ((isTikTok || isThreads) ? type !== want : ["tiktok_video", "threads"].includes(type)) setType(want);
     if (!isTikTok) { setTkInfo(null); return; }
     let active = true;
     setTkInfo(null);
@@ -304,7 +309,7 @@ export function ComposerView() {
       .catch(() => active && setTkInfo({ ok: false }));
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chId, isTikTok]);
+  }, [chId, isTikTok, isThreads]);
 
   // Pindah ke TikTok: gambar sampul sendiri tidak berlaku di sana, balik ke otomatis.
   useEffect(() => {
@@ -324,16 +329,20 @@ export function ComposerView() {
   const isFeed = type === "feed";
   const isReels = type === "reels";
   const isTikVid = type === "tiktok_video";
+  const isTh = type === "threads"; // text, and/or up to 20 images/videos (carousel)
   const isVideoType = isReels || isTikVid; // both upload a single 9:16 video
-  const hasCaption = isFeed || isReels || isTikVid;
-  const capLimit = 2200;
+  const multi = isFeed || isTh;            // several media, in order
+  const maxMedia = isTh ? THREADS_MAX_MEDIA : 10;
+  const hasCaption = isFeed || isReels || isTikVid || isTh;
+  const capLimit = isTh ? THREADS_CAP : 2200;
   const overCap = caption.length > capLimit;
   const audited = !!tkInfo?.audited;
   // TikTok compliance gates: must confirm music usage; if commercial, must pick a
   // disclosure; branded content can't be private.
   const tkValid = !isTikVid || (tk.musicOk && (!tk.commercial || tk.yourBrand || tk.branded) && !(tk.branded && tk.privacy === "SELF_ONLY"));
-  // Feed needs a caption; others optional. All need media.
-  const valid = media.length > 0 && dates.length > 0 && !overCap && (!isFeed || caption.trim()) && tkValid;
+  // Feed needs a caption; others optional. All need media, except Threads (text OR media).
+  const hasBody = isTh ? (media.length > 0 || !!caption.trim()) : media.length > 0;
+  const valid = hasBody && dates.length > 0 && !overCap && (!isFeed || caption.trim()) && tkValid;
   // Postingan yang sudah terbit tidak bisa dijadwalkan ulang (cegah terbit dua kali).
   const locked = !!postId && ["published", "publishing"].includes(origStatus);
 
@@ -355,7 +364,8 @@ export function ComposerView() {
   };
   async function ingestFiles(fileList) {
     const files = [...(fileList || [])];
-    let rep = replaceIdxRef.current; replaceIdxRef.current = null; // replace this slot (Feed); single types replace inherently
+    let rep = replaceIdxRef.current; replaceIdxRef.current = null; // replace this slot (Feed/Threads); single types replace inherently
+    let count = media.length; // grows as files land, so the max holds within one multi-file pick
     for (const file of files) {
       if (isVideoType) {
         if (!isVideoFile(file)) { app.toast(t("Video harus MP4/MOV"), "error"); continue; }
@@ -393,7 +403,24 @@ export function ComposerView() {
         finally { setUploading(false); }
         continue;
       }
-      if (isFeed && rep == null && media.length >= 10) { app.toast(t("Carousel maksimal 10 gambar"), "info"); break; }
+      if (multi && rep == null && count >= maxMedia) { app.toast(isTh ? t("Threads maksimal {0} gambar/video", [maxMedia]) : t("Carousel maksimal 10 gambar"), "info"); break; }
+      // Threads carousels mix images and videos.
+      if (isTh && isVideoFile(file)) {
+        if (file.size > MAX_VIDEO_MB * 1024 * 1024) { app.toast(t("Video maksimal {0} MB", [MAX_VIDEO_MB]), "error"); continue; }
+        const meta = await readVideoMeta(file);
+        if (meta.duration && meta.duration > THREADS_MAX_SEC) { app.toast(t("Video Threads maksimal 5 menit"), "error"); continue; }
+        setUploading(true);
+        try {
+          const row = await uploadReelVideo(file, channel.id, meta);
+          const at = rep;
+          setMedia(m => at != null ? m.map((x, k) => (k === at ? row : x)) : [...m, row]);
+          if (rep == null) count++;
+          rep = null;
+          app.toast(t("Video diunggah ✓"), "success");
+        } catch (err) { app.toast(t("Gagal unggah: {0}", [err.message || err]), "error"); }
+        finally { setUploading(false); }
+        continue;
+      }
       if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) { app.toast(t("Hanya gambar JPG / PNG / WebP"), "error"); continue; }
       if (file.size > 40 * 1024 * 1024) { app.toast(t("Gambar terlalu besar (maks 40 MB)"), "error"); continue; }
       let dim; try { dim = await readDims(file); } catch { app.toast(t("Gagal membaca gambar"), "error"); continue; }
@@ -401,7 +428,8 @@ export function ComposerView() {
       // center-crop to a supported ratio (Story 9:16; Feed clamp 4:5..1.91:1),
       // shrink huge files, and always output JPEG — instead of rejecting.
       const ratio = dim.width / dim.height;
-      const cropRatio = isFeed
+      const cropRatio = isTh ? null // Threads shows any shape
+        : isFeed
         ? (ratio < 0.8 ? 0.8 : ratio > 1.91 ? 1.91 : null)
         : (Math.abs(ratio - 9 / 16) > 0.04 ? 9 / 16 : null);
       let upFile, upDim;
@@ -414,7 +442,9 @@ export function ComposerView() {
       } catch { app.toast(t("Gagal menyiapkan gambar"), "error"); setUploading(false); continue; }
       try {
         const row = await uploadPoolImage(upFile, channel.id, upDim);
-        setMedia(m => rep != null ? m.map((x, k) => (k === rep ? row : x)) : (isFeed ? [...m, row] : [row]));
+        const at = rep;
+        setMedia(m => at != null ? m.map((x, k) => (k === at ? row : x)) : (multi ? [...m, row] : [row]));
+        if (rep == null) count++;
         rep = null;
         app.toast(t("Gambar diunggah ✓"), "success");
       } catch (err) { app.toast(t("Gagal unggah: {0}", [err.message || err]), "error"); }
@@ -445,6 +475,8 @@ export function ComposerView() {
   async function save(status) {
     if (!valid) {
       app.toast(!dates.length ? t("Pilih minimal satu tanggal.")
+        : overCap ? t("Tulisan kepanjangan, maksimal {0} karakter", [capLimit])
+        : isTh ? t("Isi tulisan atau media dulu")
         : isFeed ? t("Lengkapi media & caption dulu") : t("Lengkapi media dulu"), "error");
       return;
     }
@@ -461,7 +493,7 @@ export function ComposerView() {
     } : null;
     const payload = {
       channelDbId: channel._id, postType: type, caption: hasCaption ? caption.trim() : null,
-      firstComment: (hasCaption && !isTikVid) ? firstComment.trim() : null, scheduledAtISOs: scheduledISOs(), status, images: media,
+      firstComment: (hasCaption && !isTikVid && !isTh) ? firstComment.trim() : null, scheduledAtISOs: scheduledISOs(), status, images: media,
       coverOffsetMs: isVideoType && coverMode === "frame" ? Math.round(coverMs) : null,
       coverPath: isReels && coverMode === "image" ? (coverImg?.storage_path || null) : null,
       tiktokOptions,
@@ -507,6 +539,12 @@ export function ComposerView() {
     });
   }
 
+  // Recent Instagram captions of this brand, offered to the AI to rewrite for Threads.
+  const igCaptions = isThreads ? [...new Set(app.oneoffs
+    .filter((o) => o.caption && (app.brandAccounts || []).some((c) => c.id === o.ch && c.platform === "instagram"))
+    .sort((a, b) => `${b.ym}-${pad(b.day)} ${b.time}`.localeCompare(`${a.ym}-${pad(a.day)} ${a.time}`))
+    .map((o) => o.caption.trim()))].slice(0, 8) : null;
+
   if (loading) {
     return <div><Topbar title={t("Buat Postingan")} /><Panel style={{ height: 280, display: "grid", placeItems: "center" }}><Spinner size={28} /></Panel></div>;
   }
@@ -535,11 +573,11 @@ export function ComposerView() {
 
   return (
     <div>
-      <Topbar title={postId ? t("Edit Postingan") : t("Buat Postingan")} sub={<span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}><BrandAvatar brand={b} src={channel.avatarUrl} size={18} /> {b.name} · {channel.handle}</span>}
-        right={<div style={{ display: "flex", gap: 10 }}>
+      <Topbar title={postId ? t("Edit Postingan") : t("Buat Postingan")} sub={<span style={{ display: "inline-flex", alignItems: "center", gap: 7, maxWidth: "100%" }}><BrandAvatar brand={b} src={channel.avatarUrl} size={18} /> <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.name} · {channel.handle}</span></span>}
+        right={<div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
           <Button variant="ghost" icon={<Icons.chevLeft size={17} />} onClick={() => app.go("calendar")}>{t("Kembali")}</Button>
           {postId && <Button variant="danger" icon={<Icons.trash size={15} />} disabled={saving} onClick={remove}>{t("Hapus")}</Button>}
-          <Button variant="secondary" icon={saving ? <Spinner size={15} /> : <Icons.layers size={16} />} disabled={saving || !media.length || locked} onClick={() => save("draft")}>{t("Simpan draf")}</Button>
+          <Button variant="secondary" icon={saving ? <Spinner size={15} /> : <Icons.layers size={16} />} disabled={saving || !hasBody || locked} onClick={() => save("draft")}>{t("Simpan draf")}</Button>
           <Button variant="primary" icon={saving ? <Spinner size={15} color="#fff" /> : <Icons.calendar size={16} />} disabled={!valid || saving || locked} onClick={() => save("scheduled")}>{postId ? t("Simpan & jadwalkan") : dates.length > 1 ? t("Jadwalkan {0} tanggal", [dates.length]) : t("Jadwalkan")}</Button>
         </div>} />
 
@@ -553,17 +591,25 @@ export function ComposerView() {
         <span style={{ fontFamily: FCo, fontSize: 12.5, color: "var(--ink-600)", lineHeight: 1.45 }}>{t("Membuat postingan untuk konten yang kamu rencanakan. Setelah")} <b>{t("Jadwalkan")}</b>{t(", konten itu terhubung otomatis — status & link terisi sendiri saat terbit.")}</span>
       </div>}
 
-      <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "1fr" : "minmax(0,1fr) 320px", gap: 18, alignItems: "start" }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "minmax(0,1fr)" : "minmax(0,1fr) 320px", gap: 18, alignItems: "start" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
           <Panel>
             <SectionTitle sub={t("Pilih akun tujuan dan jenis postingan")}><StepTitle n={1} accent={b.accent} soft={b.soft}>{t("Akun & jenis")}</StepTitle></SectionTitle>
-            {!postId && (app.brandAccounts || []).length > 1 && (
+            {!postId && accts.length > 1 && (
               <Field label={t("Posting ke akun")} style={{ marginBottom: 14 }}>
-                <Select value={channel.id} onChange={(v) => { setChId(v); app.setChannel(v); setMedia([]); }}
-                  options={(app.brandAccounts || []).map(c => ({ value: c.id, label: `${c.name} · ${c.handle}` }))} />
+                <Select value={channel.id} onChange={(v) => {
+                    setChId(v); setMedia([]);
+                    if (accts.find(c => c.id === v)?.platform !== "threads") app.setChannel(v);
+                  }}
+                  // Same handle on two platforms (IG + Threads) → name the platform.
+                  options={accts.map(c => ({ value: c.id, label: accts.some(o => o !== c && o.handle === c.handle) ? `${PLAT_NAME[c.platform] || c.platform} · ${c.handle}` : `${c.name} · ${c.handle}` }))} />
               </Field>
             )}
-            {isTikTok
+            {isThreads
+              ? <TypeCards accent={b.accent} soft={b.soft} value="threads" onChange={() => {}} options={[
+                  { value: "threads", label: "Threads", spec: t("Tulisan, bisa ditambah sampai {0} gambar/video", [THREADS_MAX_MEDIA]), icon: <PlatIcon p="threads" size={18} /> },
+                ]} />
+              : isTikTok
               ? <TypeCards accent={b.accent} soft={b.soft} value="tiktok_video" onChange={() => {}} options={[
                   { value: "tiktok_video", label: "Video TikTok", spec: `Video 9:16 · MP4/MOV · maks ${TIKTOK_MAX_MB} MB`, icon: <Icons.film size={18} /> },
                 ]} />
@@ -579,8 +625,8 @@ export function ComposerView() {
           </Panel>
           {isTikVid && <TikTokOptions tk={tk} setTkField={setTkField} info={tkInfo} audited={audited} valid={tkValid} />}
           <Panel>
-            <SectionTitle sub={isVideoType ? t("Satu video tegak 9:16") : isFeed ? t("Sampai 10 gambar (carousel)") : t("Satu gambar atau video tegak 9:16")} right={<Button size="sm" variant="secondary" icon={uploading ? <Spinner size={15} /> : <Icons.upload size={15} />} disabled={uploading} onClick={() => fileRef.current?.click()}>{(media.length >= 1 && (isVideoType || type === "story")) ? t("Ganti") : t("Unggah")}</Button>}><StepTitle n={2} accent={b.accent} soft={b.soft}>{isVideoType ? "Video" : isFeed ? t("Gambar") : t("Media")}</StepTitle></SectionTitle>
-            <input ref={fileRef} type="file" accept={isVideoType ? "video/mp4,video/quicktime" : isFeed ? "image/jpeg,image/png,image/webp" : "image/jpeg,image/png,image/webp,video/mp4,video/quicktime"} multiple={isFeed} onChange={onFiles} style={{ display: "none" }} />
+            <SectionTitle sub={isTh ? t("Opsional · sampai {0} gambar/video", [THREADS_MAX_MEDIA]) : isVideoType ? t("Satu video tegak 9:16") : isFeed ? t("Sampai 10 gambar (carousel)") : t("Satu gambar atau video tegak 9:16")} right={<Button size="sm" variant="secondary" icon={uploading ? <Spinner size={15} /> : <Icons.upload size={15} />} disabled={uploading} onClick={() => fileRef.current?.click()}>{(media.length >= 1 && (isVideoType || type === "story")) ? t("Ganti") : t("Unggah")}</Button>}><StepTitle n={2} accent={b.accent} soft={b.soft}>{isVideoType ? "Video" : isFeed ? t("Gambar") : t("Media")}</StepTitle></SectionTitle>
+            <input ref={fileRef} type="file" accept={isVideoType ? "video/mp4,video/quicktime" : isFeed ? "image/jpeg,image/png,image/webp" : "image/jpeg,image/png,image/webp,video/mp4,video/quicktime"} multiple={multi} onChange={onFiles} style={{ display: "none" }} />
             {media.length === 0 ? (
               <div onClick={() => !uploading && fileRef.current?.click()}
                 onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
@@ -589,7 +635,7 @@ export function ComposerView() {
                 style={{ border: `1.5px dashed ${dragOver ? "var(--primary-400)" : "var(--line)"}`, background: dragOver ? "var(--primary-100)" : "rgba(140,144,158,.045)", borderRadius: 14, padding: "26px 20px", textAlign: "center", cursor: uploading ? "default" : "pointer", transition: "background .15s, border-color .15s" }}>
                 <div style={{ width: 44, height: 44, borderRadius: 13, margin: "0 auto 10px", display: "grid", placeItems: "center", background: "var(--primary-100)", color: "var(--primary-500)" }}>{uploading ? <Spinner size={20} /> : <Icons.upload size={20} />}</div>
                 <div style={{ fontFamily: FCo, fontWeight: 600, fontSize: 13.5, color: "var(--ink-800)" }}>{uploading ? t("Mengunggah…") : t("Tarik & lepas, atau klik untuk unggah")}</div>
-                <div style={{ fontFamily: FCo, fontSize: 11.5, color: "var(--ink-400)", marginTop: 4 }}>{isVideoType ? t("Video tegak 9:16 · MP4/MOV · maks {0} MB", [isTikVid ? TIKTOK_MAX_MB : MAX_VIDEO_MB]) : isFeed ? t("Gambar JPG / PNG · sampai 10 (carousel)") : t("Gambar atau video tegak 9:16")}</div>
+                <div style={{ fontFamily: FCo, fontSize: 11.5, color: "var(--ink-400)", marginTop: 4 }}>{isVideoType ? t("Video tegak 9:16 · MP4/MOV · maks {0} MB", [isTikVid ? TIKTOK_MAX_MB : MAX_VIDEO_MB]) : isTh ? t("Gambar atau video · bentuk bebas · boleh dikosongkan") : isFeed ? t("Gambar JPG / PNG · sampai 10 (carousel)") : t("Gambar atau video tegak 9:16")}</div>
               </div>
             ) : (
               <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
@@ -600,11 +646,11 @@ export function ComposerView() {
                           <video src={m.url} muted playsInline preload="metadata" style={{ width: 120, aspectRatio: "9/16", objectFit: "cover", borderRadius: 12, border: "1px solid var(--line)", background: "#000", display: "block" }} />
                           <span style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "#fff", textShadow: "0 1px 6px rgba(0,0,0,.6)", pointerEvents: "none" }}><Icons.play size={26} /></span>
                         </div>
-                      : <MediaThumb seed={i} src={m.url} w={isFeed ? 96 : 90} ratio={isFeed ? 1 : 16 / 9} label={isFeed ? "Feed" : "9:16"} onClick={() => setView(i)} />}
+                      : <MediaThumb seed={i} src={m.url} w={multi ? 96 : 90} ratio={multi ? 1 : 16 / 9} label={isTh ? "Threads" : isFeed ? "Feed" : "9:16"} onClick={() => setView(i)} />}
                     <button onClick={() => setMedia(ms => ms.filter((_, x) => x !== i))} aria-label={t("Hapus")} style={{ position: "absolute", top: -7, right: -7, width: 22, height: 22, borderRadius: "50%", border: "none", cursor: "pointer", background: "var(--surface)", color: "var(--danger)", boxShadow: "var(--shadow-sm)", display: "grid", placeItems: "center" }}><Icons.x size={13} sw={2.4} /></button>
                   </div>
                 ))}
-                {isFeed && media.length < 10 && (
+                {multi && media.length < maxMedia && (
                   <button onClick={() => fileRef.current?.click()} title={t("Tambah gambar")} style={{ width: 96, height: 96, borderRadius: 12, border: "1.5px dashed var(--line)", background: "rgba(140,144,158,.045)", cursor: "pointer", display: "grid", placeItems: "center", color: "var(--ink-400)" }}><Icons.plus size={22} /></button>
                 )}
               </div>
@@ -672,8 +718,8 @@ export function ComposerView() {
 
           {hasCaption && (
             <Panel>
-              <SectionTitle sub={t("{0} / {1} karakter{2}", [caption.length, capLimit, (isReels || isTikVid) ? " · opsional" : ""])}><StepTitle n={3} accent={b.accent} soft={b.soft}>{t("Tulisan (caption)")}</StepTitle></SectionTitle>
-              <Textarea placeholder={isTikVid ? t("Tulis caption TikTok (opsional)…") : isReels ? t("Tulis caption Reels (opsional)…") : t("Tulis caption postingan…")} value={caption} invalid={overCap} onChange={e => setCaption(e.target.value)} style={{ minHeight: 120 }} />
+              <SectionTitle sub={t("{0} / {1} karakter{2}", [caption.length, capLimit, (isReels || isTikVid || (isTh && media.length)) ? " · opsional" : ""])}><StepTitle n={3} accent={b.accent} soft={b.soft}>{t("Tulisan (caption)")}</StepTitle></SectionTitle>
+              <Textarea placeholder={isTh ? t("Tulis postingan Threads…") : isTikVid ? t("Tulis caption TikTok (opsional)…") : isReels ? t("Tulis caption Reels (opsional)…") : t("Tulis caption postingan…")} value={caption} invalid={overCap} onChange={e => setCaption(e.target.value)} style={{ minHeight: 120 }} />
               {overCap && <div style={{ fontFamily: FCo, fontSize: 11.5, color: "var(--danger)", marginTop: 6 }}>{t("Kepanjangan, maksimal")} {capLimit} {t("karakter.")}</div>}
               <CaptionAI
                 key={channel._id}
@@ -684,9 +730,10 @@ export function ComposerView() {
                 channelDbId={channel._id}
                 persona={channel.aiPersona || null}
                 onReload={app.reload}
-                context={{ imageUrl: media.find(x => !isVid(x))?.url || null, platform: isTikTok ? "tiktok" : "instagram", postType: type, brandName: b.name }}
+                context={{ imageUrl: media.find(x => !isVid(x))?.url || null, platform: isTikTok ? "tiktok" : isThreads ? "threads" : "instagram", postType: type, brandName: b.name }}
+                igCaptions={isThreads ? igCaptions : null}
               />
-              {!isTikVid && <Field label={t("Komentar pertama (untuk hashtag)")} hint={t("Diposting otomatis di kolom komentar setelah postingan terbit.")} style={{ marginTop: 16 }}>
+              {!isTikVid && !isTh && <Field label={t("Komentar pertama (untuk hashtag)")} hint={t("Diposting otomatis di kolom komentar setelah postingan terbit.")} style={{ marginTop: 16 }}>
                 <Textarea value={firstComment} onChange={e => setFirstComment(e.target.value)} style={{ minHeight: 64 }} placeholder={t("#hashtag …")} />
               </Field>}
             </Panel>
@@ -720,8 +767,8 @@ export function ComposerView() {
             </div>
           </Panel>
           <Panel>
-            <SectionTitle sub={t("Perkiraan tampilan di {0}", [isTikTok ? "TikTok" : "Instagram"])}>{t("Pratinjau")}</SectionTitle>
-            <PhonePreview type={type} media={media} channel={channel} b={b} caption={caption} onView={() => media.length && setView(0)} onUpload={() => fileRef.current?.click()} />
+            <SectionTitle sub={t("Perkiraan tampilan di {0}", [PLAT_NAME[channel.platform] || "Instagram"])}>{t("Pratinjau")}</SectionTitle>
+            {isTh ? <ThreadsPreview media={media} channel={channel} b={b} caption={caption} onView={(i) => setView(i)} /> : <PhonePreview type={type} media={media} channel={channel} b={b} caption={caption} onView={() => media.length && setView(0)} onUpload={() => fileRef.current?.click()} />}
           </Panel>
         </div>
       </div>
@@ -754,7 +801,7 @@ export function ComposerView() {
       </Panel>
 
       <Lightbox imgs={media} index={view} onClose={() => setView(null)} onIndex={setView}
-        ratio={isFeed ? null : 16 / 9}
+        ratio={multi ? null : 16 / 9}
         onReplace={(idx) => { setView(null); startReplace(idx); }}
         onDelete={(idx) => { const remaining = media.length - 1; setMedia(ms => ms.filter((_, x) => x !== idx)); setView(remaining <= 0 ? null : Math.min(idx, remaining - 1)); }} />
     </div>
@@ -831,6 +878,36 @@ function PhonePreview({ type, media, channel, b, caption, onView, onUpload }) {
   );
 }
 
+// Threads post card: avatar + handle, the text, then the media as a swipeable strip.
+function ThreadsPreview({ media, channel, b, caption, onView }) {
+  const handle = (channel.handle || "").replace(/^@/, "");
+  return (
+    <div style={{ display: "flex", gap: 10, padding: "12px 12px 14px", border: "1px solid var(--line)", borderRadius: 16, background: "var(--surface)", boxShadow: "var(--shadow-sm)" }}>
+      <BrandAvatar brand={b} src={channel.avatarUrl} size={30} />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+          <span style={{ fontFamily: FCo, fontWeight: 600, fontSize: 12.5, color: "var(--ink-900)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{handle}</span>
+          <span style={{ fontFamily: FCo, fontSize: 11, color: "var(--ink-400)", flex: "0 0 auto" }}>{t("baru saja")}</span>
+        </div>
+        <div style={{ fontFamily: FCo, fontSize: 12.5, color: "var(--ink-800)", lineHeight: 1.45, whiteSpace: "pre-wrap", overflowWrap: "anywhere", marginTop: 3, maxHeight: 200, overflow: "hidden" }}>
+          {caption || <span style={{ color: "var(--ink-300)" }}>{t("tulisan kamu…")}</span>}
+        </div>
+        {media.length > 0 && (
+          <div style={{ display: "flex", gap: 6, marginTop: 9, overflowX: "auto", scrollbarWidth: "none" }}>
+            {media.map((m, i) => (
+              <button key={i} onClick={() => onView(i)} title={t("Klik untuk pratinjau besar")} style={{ position: "relative", flex: "0 0 auto", width: media.length > 1 ? 104 : "100%", aspectRatio: media.length > 1 ? "4/5" : (m.width && m.height ? `${m.width}/${m.height}` : "4/5"), maxHeight: 260, padding: 0, border: "1px solid var(--line)", borderRadius: 10, overflow: "hidden", background: "#000", cursor: "zoom-in" }}>
+                {isVid(m)
+                  ? <><video src={m.url} muted playsInline preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} /><span style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "#fff", textShadow: "0 1px 6px rgba(0,0,0,.6)" }}><Icons.play size={20} /></span></>
+                  : <img src={m.url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // Bantuan caption AI. Tiga cara pakai: buat dari gambar, buat dari arahan/kata kunci,
 // atau poles caption yang sudah ditulis. Hasil tampil sebagai saran — draf pengguna
 // tidak ditimpa sampai mereka menekan "Pakai". Karakter (persona) akun disimpan per
@@ -856,7 +933,9 @@ const PERSONA_PRESETS = [
 const emptyPersona = () => ({ voice: "", audience: "", emoji: "sedikit", signature: "", hashtags: "", avoid: "" });
 const personaSummary = (p) => (p?.voice?.trim() ? p.voice.trim().split(/[.,]/)[0].slice(0, 48) : t("belum diatur"));
 
-function CaptionAI({ accent, soft, caption, onApply, token, toast, channelDbId, persona, onReload, context }) {
+function CaptionAI({ accent, soft, caption, onApply, token, toast, channelDbId, persona, onReload, context, igCaptions }) {
+  const forThreads = context.platform === "threads";
+  const [lastSrc, setLastSrc] = uCo(null); // Instagram caption last rewritten, so "Buat lagi" redoes that
   const [open, setOpen] = uCo(false);
   const [tone, setTone] = uCo("santai");
   const [instruction, setInstruction] = uCo("");
@@ -869,16 +948,19 @@ function CaptionAI({ accent, soft, caption, onApply, token, toast, channelDbId, 
   const setP = (k, v) => setDraft((s) => ({ ...s, [k]: v }));
   const hasPersona = !!persona?.voice?.trim();
 
-  async function run(mode) {
+  // `src` = text to rewrite instead of the textbox (an Instagram caption picked for Threads).
+  async function run(mode, src = null) {
     if (busy) return;
-    if (mode === "polish" && !caption.trim()) { toast(t("Tulis dulu captionmu untuk diperbaiki"), "info"); return; }
+    const draftText = src ?? caption;
+    if (mode === "polish" && !draftText.trim()) { toast(t("Tulis dulu captionmu untuk diperbaiki"), "info"); return; }
+    setLastSrc(src);
     setBusy(true); setResult("");
     try {
       const r = await fetch("/api/caption", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         // tone hanya dikirim kalau belum ada persona (persona jadi gaya utama).
-        body: JSON.stringify({ mode, draft: caption, instruction, tone: hasPersona ? undefined : tone, persona: persona || null, ...context }),
+        body: JSON.stringify({ mode, draft: draftText, instruction, tone: hasPersona ? undefined : tone, persona: persona || null, ...context }),
       });
       const j = await r.json();
       if (!j.ok) { toast(j.error || t("Gagal membuat caption"), "error"); return; }
@@ -906,7 +988,7 @@ function CaptionAI({ accent, soft, caption, onApply, token, toast, channelDbId, 
     return (
       <button onClick={() => setOpen(true)} style={{ display: "inline-flex", alignItems: "center", gap: 7, marginTop: 12, padding: "8px 13px", borderRadius: 11, cursor: "pointer",
         border: `1px solid ${accent}`, background: soft, color: accent, fontFamily: FCo, fontSize: 12.5, fontWeight: 600 }}>
-        <Icons.sparkle size={15} /> {t("Bantuan AI — buat atau perbaiki caption")}
+        <Icons.sparkle size={15} /> {forThreads ? t("Bantuan AI — buat atau ubah dari caption Instagram") : t("Bantuan AI — buat atau perbaiki caption")}
       </button>
     );
   }
@@ -981,8 +1063,14 @@ function CaptionAI({ accent, soft, caption, onApply, token, toast, channelDbId, 
         <Button size="sm" variant="primary" disabled={busy} icon={busy ? <Spinner size={14} color="#fff" /> : <Icons.sparkle size={15} />} onClick={() => run("generate")}>
           {context.imageUrl ? t("Buatkan dari gambar") : t("Buatkan caption")}
         </Button>
-        <Button size="sm" variant="secondary" disabled={busy || !caption.trim()} icon={<Icons.edit size={14} />} onClick={() => run("polish")}>{t("Perbaiki punyaku")}</Button>
+        <Button size="sm" variant="secondary" disabled={busy || !caption.trim()} icon={<Icons.edit size={14} />} onClick={() => run("polish")}>{forThreads ? t("Jadikan gaya Threads") : t("Perbaiki punyaku")}</Button>
       </div>
+      {forThreads && (
+        <Field label={t("Ambil dari caption Instagram")} hint={igCaptions?.length ? t("AI menulis ulang jadi versi Threads: lebih pendek, maks 500 karakter, satu tagar.") : t("Belum ada caption Instagram di brand ini. Tempel caption-nya di kolom tulisan, lalu klik Jadikan gaya Threads.")} style={{ marginTop: 12, marginBottom: 0 }}>
+          {igCaptions?.length > 0 && <Select value="" placeholder={t("Pilih caption Instagram…")} onChange={(v) => v && run("polish", v)}
+            options={igCaptions.map((c) => ({ value: c, label: c.replace(/\s+/g, " ").slice(0, 70) + (c.length > 70 ? "…" : "") }))} />}
+        </Field>
+      )}
 
       {result && (
         <div style={{ marginTop: 12, border: `1px solid ${accent}`, borderRadius: 12, padding: 12, background: "var(--surface)" }}>
@@ -990,7 +1078,7 @@ function CaptionAI({ accent, soft, caption, onApply, token, toast, channelDbId, 
           <div style={{ fontFamily: FCo, fontSize: 13, color: "var(--ink-800)", lineHeight: 1.5, whiteSpace: "pre-wrap", maxHeight: 260, overflow: "auto" }}>{result}</div>
           <div style={{ display: "flex", gap: 9, marginTop: 12, flexWrap: "wrap" }}>
             <Button size="sm" variant="primary" icon={<Icons.check size={14} />} onClick={() => { onApply(result); setResult(""); toast(t("Caption dipakai ✓"), "success"); }}>{t("Pakai ini")}</Button>
-            <Button size="sm" variant="ghost" disabled={busy} icon={busy ? <Spinner size={13} /> : <Icons.retry size={14} />} onClick={() => run(caption.trim() && caption !== result ? "polish" : "generate")}>{t("Buat lagi")}</Button>
+            <Button size="sm" variant="ghost" disabled={busy} icon={busy ? <Spinner size={13} /> : <Icons.retry size={14} />} onClick={() => lastSrc ? run("polish", lastSrc) : run(caption.trim() && caption !== result ? "polish" : "generate")}>{t("Buat lagi")}</Button>
           </div>
         </div>
       )}

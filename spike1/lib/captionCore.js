@@ -16,8 +16,8 @@ export function captionConfigured() {
   return !!process.env.GEMINI_API_KEY; // gemini
 }
 
-const PLATFORM_LABEL = { instagram: "Instagram", tiktok: "TikTok" };
-const TYPE_LABEL = { story: "Story", feed: "Feed", reels: "Reels", tiktok_video: "video TikTok" };
+const PLATFORM_LABEL = { instagram: "Instagram", tiktok: "TikTok", threads: "Threads" };
+const TYPE_LABEL = { story: "Story", feed: "Feed", reels: "Reels", tiktok_video: "video TikTok", threads: "postingan Threads" };
 const TONE_GUIDE = {
   santai: "santai dan akrab, seperti ngobrol dengan teman",
   profesional: "rapi, sopan, dan meyakinkan",
@@ -27,12 +27,21 @@ const TONE_GUIDE = {
 
 // Aturan gaya yang dipakai semua mode — sesuai glosarium SinaraCast: bahasa manusia,
 // tanpa jargon, dan tanpa tanda hubung panjang.
-function styleRules() {
+// Threads caps a post at 500 characters and links only ONE topic tag, and reads as
+// conversation rather than a captioned photo, so it gets its own length/tag rules.
+const THREADS_RULES = [
+  "Ini Threads: tulis seperti memulai obrolan, bukan caption foto. Kalimat pendek, 1-3 paragraf singkat.",
+  "Panjang MAKSIMAL 450 karakter termasuk spasi (batas Threads 500).",
+  "Threads hanya mengenali satu topik: pakai paling banyak 1 tagar (boleh tanpa tagar). Kalau akun punya tagar khas, pilih satu yang paling relevan.",
+  "Boleh tutup dengan pertanyaan ringan yang mengundang balasan, kalau cocok.",
+].join(" ");
+
+function styleRules(platform) {
   return [
     "Pakai bahasa Indonesia sehari-hari yang natural dan enak dibaca.",
     "JANGAN gunakan tanda hubung panjang (—); pakai koma atau titik.",
     "Hindari klise berlebihan dan bahasa yang terlalu kaku.",
-    "Akhiri dengan 3-6 tagar relevan di baris paling bawah.",
+    platform === "threads" ? THREADS_RULES : "Akhiri dengan 3-6 tagar relevan di baris paling bawah.",
     "Balas HANYA caption jadinya, tanpa basa-basi, tanpa tanda kutip pembungkus, tanpa penjelasan.",
   ].join(" ");
 }
@@ -58,7 +67,7 @@ function personaBlock(persona) {
 }
 
 // Rakit instruksi. mode "polish" memoles draf pengguna; selain itu buat caption baru.
-function buildPrompt({ mode, draft, instruction, tone, platform, postType, brandName, persona }) {
+export function buildPrompt({ mode, draft, instruction, tone, platform, postType, brandName, persona }) {
   const plat = PLATFORM_LABEL[platform] || "media sosial";
   const jenis = TYPE_LABEL[postType] || "postingan";
   const brand = brandName ? ` untuk akun "${brandName}"` : "";
@@ -70,8 +79,12 @@ function buildPrompt({ mode, draft, instruction, tone, platform, postType, brand
   const head = `Kamu penulis caption media sosial berbahasa Indonesia yang jago dan natural. Postingan ini untuk ${plat} berjenis ${jenis}${brand}.${gaya}${pblock}`;
   // Aturan emoji: kalau persona sudah menentukan, jangan ulang; kalau tidak, default sedikit.
   const emojiRule = persona?.emoji && EMOJI_GUIDE[persona.emoji] ? "" : ` ${EMOJI_GUIDE.sedikit}`;
-  const rules = `${styleRules()}${emojiRule}`;
+  const rules = `${styleRules(platform)}${emojiRule}`;
 
+  if (mode === "polish" && draft?.trim() && platform === "threads") {
+    // Usually an Instagram caption pasted/picked to reuse on Threads.
+    return `${head}${arahan}\n\nBerikut teks sumber (sering berupa caption Instagram):\n"""\n${draft.trim()}\n"""\n\nTulis ulang jadi satu postingan Threads. Pertahankan fakta penting (nama, harga, tanggal, promo, kontak) apa adanya, buang tagar yang berlebihan, dan ringkas bagian yang bertele-tele. ${rules}`;
+  }
   if (mode === "polish" && draft?.trim()) {
     return `${head}${arahan}\n\nBerikut caption yang sudah ditulis pengguna:\n"""\n${draft.trim()}\n"""\n\nPerbaiki, poles, dan buat lebih menarik caption di atas, TAPI pertahankan maksud, fakta, dan informasi aslinya (nama, harga, tanggal, promo jangan diubah). ${rules}`;
   }
@@ -99,6 +112,12 @@ async function fetchImageInline(imageUrl) {
   }
 }
 
+// Free-tier Gemini often answers 503 "high demand" (seen 4 Des 2026, minutes on end) or
+// 429 when a model's daily quota is spent; the lighter model has its own capacity/quota.
+// The fallback alias is a Gemini 3.x model: it rejects thinkingBudget and takes thinkingLevel.
+const GEMINI_FALLBACK = "gemini-flash-lite-latest";
+const thinkingOff = (m) => m === GEMINI_FALLBACK ? { thinkingLevel: "minimal" } : { thinkingBudget: 0 };
+
 async function generateWithGemini(opts) {
   const key = process.env.GEMINI_API_KEY;
   // "latest" = alias stabil yang tersedia untuk akun baru & multimodal (baca gambar).
@@ -107,20 +126,32 @@ async function generateWithGemini(opts) {
   const img = await fetchImageInline(opts.imageUrl);
   if (img) parts.push({ inline_data: { mime_type: img.mimeType, data: img.data } });
 
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts }],
-        // thinkingBudget 0: matikan "mikir" model — caption tak perlu itu, dan tanpa ini
-        // token kepakai buat berpikir sampai caption kepotong. maxOutputTokens dilonggarkan.
-        generationConfig: { temperature: 0.9, maxOutputTokens: 800, thinkingConfig: { thinkingBudget: 0 } },
-      }),
+  const call = (m, ms) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
+    method: "POST",
+    signal: AbortSignal.timeout(ms),
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify({
+      contents: [{ parts }],
+      // Matikan "mikir" model — caption tak perlu itu, dan tanpa ini token kepakai buat
+      // berpikir sampai caption kepotong. maxOutputTokens dilonggarkan.
+      generationConfig: { temperature: 0.9, maxOutputTokens: 800, thinkingConfig: thinkingOff(m) },
+    }),
+  });
+
+  const models = [...new Set([model, GEMINI_FALLBACK])];
+  let res, j;
+  for (const [i, m] of models.entries()) {
+    const last = i === models.length - 1;
+    // An overloaded model can hang for a minute; give up early while a fallback remains.
+    try { res = await call(m, last ? 40000 : 20000); }
+    catch (e) {
+      if (e?.name !== "TimeoutError") throw e;
+      if (last) throw new Error("AI sedang sibuk. Coba lagi sebentar lagi.");
+      continue;
     }
-  );
-  const j = await res.json().catch(() => ({}));
+    j = await res.json().catch(() => ({}));
+    if (res.status !== 503 && res.status !== 429) break;
+  }
   if (!res.ok) throw new Error(j?.error?.message || `Gemini error ${res.status}`);
   const text = (j?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
   if (!text) throw new Error("AI tidak mengembalikan teks. Coba lagi.");

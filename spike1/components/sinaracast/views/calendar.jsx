@@ -516,12 +516,13 @@ function SummaryRail({ compact, monthLabel, total, byStatus, byPlatform, digest,
 }
 const subhead = { fontFamily: FCa, fontSize: 10.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--ink-400)" };
 
-// A scheduled Threads post (sent from Studio Konten): read-only text + cancel while it is still waiting.
+// A Threads post (from Studio Konten or the composer): its text, plus edit/cancel while it is still waiting.
 function ThreadsPostModal({ post, monthLabel, onClose }) {
   const app = useApp();
   const [busy, setBusy] = uCa(false);
   if (!post) return null;
   const acct = allChannels(app).find(c => c.id === post.ch);
+  const open = post.status === "Scheduled" || post.status === "Draft"; // not yet publishing
   const cancel = () => app.confirm({
     title: t("Batalkan postingan Threads ini?"), danger: true, confirmLabel: t("Batalkan postingan"),
     body: t("Postingan tidak akan terbit. Studio Konten ikut melihatnya sebagai dibatalkan."),
@@ -541,10 +542,10 @@ function ThreadsPostModal({ post, monthLabel, onClose }) {
         <div style={{ fontFamily: FCa, fontSize: 13.5, lineHeight: 1.55, color: "var(--ink-900)", whiteSpace: "pre-wrap", overflowWrap: "anywhere", background: "var(--panel)", border: "1px solid var(--line)", borderRadius: 13, padding: "12px 14px", maxHeight: 320, overflowY: "auto" }}>
           {post.caption || <span style={{ color: "var(--ink-400)" }}>{t("(tanpa teks)")}</span>}
         </div>
-        <div style={{ fontFamily: FCa, fontSize: 12, color: "var(--ink-400)", marginTop: 10 }}>{t("Dikirim dari Studio Konten. Ubah isinya di sana lalu kirim ulang.")}</div>
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 18 }}>
           <Button variant="ghost" onClick={onClose}>{t("Tutup")}</Button>
-          {post.status === "Scheduled" && <Button variant="danger" disabled={busy} onClick={cancel}>{busy ? t("Membatalkan…") : t("Batalkan postingan")}</Button>}
+          {open && <Button variant="danger" disabled={busy} onClick={cancel}>{busy ? t("Membatalkan…") : t("Batalkan postingan")}</Button>}
+          {open && <Button variant="primary" icon={<Icons.edit size={15} />} disabled={busy} onClick={() => { onClose(); app.go("composer", { ch: post.ch, postId: post.id }); }}>{t("Ubah")}</Button>}
         </div>
       </div>
     </Modal>
