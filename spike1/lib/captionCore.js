@@ -152,6 +152,8 @@ async function generateWithGemini(opts) {
     j = await res.json().catch(() => ({}));
     if (res.status !== 503 && res.status !== 429) break;
   }
+  if (res.status === 503) throw new Error("AI sedang sibuk. Coba lagi sebentar lagi.");
+  if (res.status === 429) throw new Error("Kuota AI gratis sedang habis. Coba lagi nanti.");
   if (!res.ok) throw new Error(j?.error?.message || `Gemini error ${res.status}`);
   const text = (j?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
   if (!text) throw new Error("AI tidak mengembalikan teks. Coba lagi.");

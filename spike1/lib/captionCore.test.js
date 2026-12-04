@@ -25,3 +25,10 @@ test("Gemini 503 'high demand' falls back to the lighter model", async () => {
   assert.equal(await generateCaption({ mode: "generate", platform: "threads" }), "Halo Threads");
   assert.deepEqual(hits, ["gemini-flash-latest", "gemini-flash-lite-latest"]);
 });
+
+test("both Gemini models overloaded → a plain Indonesian message", async () => {
+  process.env.GEMINI_API_KEY = "k";
+  const { generateCaption } = await import("./captionCore.js");
+  globalThis.fetch = async () => ({ ok: false, status: 503, json: async () => ({ error: { message: "This model is currently experiencing high demand." } }) });
+  await assert.rejects(generateCaption({ mode: "generate", platform: "threads" }), /AI sedang sibuk/);
+});
