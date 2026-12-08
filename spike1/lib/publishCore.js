@@ -72,6 +72,16 @@ async function recentStoryId(igUserId, token) {
   return null;
 }
 
+// A tick killed mid-media_publish leaves the post live but its media id unrecorded;
+// the container then reports PUBLISHED forever. Find the post it became: the oldest
+// one published since the run started (lists come newest-first).
+export async function landedMediaId(igUserId, token, sinceIso, isStory) {
+  const r = await igCall("GET", `/${igUserId}/${isStory ? "stories" : "media"}`, { fields: "id,timestamp", limit: 10, access_token: token });
+  const since = new Date(sinceIso).getTime() - 60 * 1000;
+  return (r.json.data || []).filter((m) => new Date(m.timestamp).getTime() >= since).pop()?.id || null;
+}
+const LANDED_MISSING = "Instagram bilang sudah terbit, tapi postingannya tidak ketemu di akun. Cek akun IG dulu sebelum menjadwalkan ulang.";
+
 // Publish a finished container, retrying once on a transient error. For Stories
 // we check what is live before retrying so a publish that silently succeeded is
 // never posted twice.
@@ -499,17 +509,23 @@ export async function resumeRuleStory(svc, { channel, run }) {
   for (let i = 0; i < 8; i++) { // ~20s this tick, then wait for the next one
     r = await igCall("GET", `/${containerId}`, { fields: "status_code", access_token: token });
     statusCode = r.json.status_code;
-    if (statusCode === "FINISHED") break;
-    if (statusCode === "ERROR") return fail(post.post_type === "feed" ? "Instagram gagal memproses gambar feed ini." : "Instagram gagal memproses video ini.");
+    if (statusCode === "FINISHED" || statusCode === "PUBLISHED") break;
+    if (statusCode === "ERROR") return fail("Instagram gagal memproses video ini.");
     await sleep(2500);
   }
-  if (statusCode !== "FINISHED") { await log(`${post.post_type === "feed" ? "Feed" : "Video"} masih diproses Instagram — dicek lagi menit berikutnya.`); return { processing: true, runId: run.id }; }
-  await log(post.post_type === "feed" ? "Feed siap" : "Video siap");
-
-  const published = await publishContainer(igu, token, containerId, { isStory: true });
-  if (!published.id) return fail(published.error);
-  if (published.deduped) await log("Instagram sempat melaporkan error padahal Story sudah terbit — tidak diposting ulang.");
-  const mediaId = published.id;
+  let mediaId;
+  if (statusCode === "PUBLISHED") {
+    mediaId = await landedMediaId(igu, token, run.created_at, true);
+    if (!mediaId) return fail(LANDED_MISSING);
+    await log("Story ternyata sudah terbit di menit sebelumnya — tidak diposting ulang.");
+  } else {
+    if (statusCode !== "FINISHED") { await log("Video masih diproses Instagram — dicek lagi menit berikutnya."); return { processing: true, runId: run.id }; }
+    await log("Video siap");
+    const published = await publishContainer(igu, token, containerId, { isStory: true });
+    if (!published.id) return fail(published.error);
+    if (published.deduped) await log("Instagram sempat melaporkan error padahal Story sudah terbit — tidak diposting ulang.");
+    mediaId = published.id;
+  }
   r = await igCall("GET", `/${mediaId}`, { fields: "permalink", access_token: token });
   const permalink = r.json.permalink || null;
 
@@ -727,13 +743,14 @@ export async function publishFeedOneoff(svc, { channel, post }) {
     if (c.retried) await log("Instagram sempat gagal mengambil gambar — berhasil setelah dicoba ulang.");
     containerId = c.id;
   } else {
-    const childIds = [];
-    for (const p of paths.slice(0, 10)) {
-      const c = await createContainer(igu, { image_url: publicImageUrl(p), is_carousel_item: true, access_token: token }, 2);
-      if (!c.id) return fail(c.error || "Gagal menyiapkan salah satu gambar carousel");
-      if (c.retried) await log(`Gambar carousel ${childIds.length + 1} berhasil setelah dicoba ulang.`);
-      childIds.push(c.id);
-    }
+    // In parallel: one at a time took ~6s per slide, so a 10-slide carousel blew the 60s tick before
+    // its parent container existed (died with nothing to resume — 3 Dec 2026).
+    const children = await Promise.all(paths.slice(0, 10).map((p) =>
+      createContainer(igu, { image_url: publicImageUrl(p), is_carousel_item: true, access_token: token }, 2)));
+    const bad = children.find((c) => !c.id);
+    if (bad) return fail(bad.error || "Gagal menyiapkan salah satu gambar carousel");
+    children.forEach((c, i) => { if (c.retried) log(`Gambar carousel ${i + 1} berhasil setelah dicoba ulang.`); });
+    const childIds = children.map((c) => c.id);
     await log(`${childIds.length} gambar carousel disiapkan`);
     const c = await createContainer(igu, { media_type: "CAROUSEL", children: childIds.join(","), caption, access_token: token });
     if (!c.id) return fail(c.error || "Gagal menyiapkan carousel di Instagram");
@@ -875,16 +892,24 @@ export async function resumeOneoffContainer(svc, { channel, post, run }) {
   for (let i = 0; i < 8; i++) { // ~20s this tick
     r = await igCall("GET", `/${containerId}`, { fields: "status_code", access_token: token });
     statusCode = r.json.status_code;
-    if (statusCode === "FINISHED") break;
-    if (statusCode === "ERROR") return fail("Instagram gagal memproses video ini.");
+    if (statusCode === "FINISHED" || statusCode === "PUBLISHED") break;
+    if (statusCode === "ERROR") return fail(`Instagram gagal memproses ${post.post_type === "feed" ? "gambar feed" : "video"} ini.`);
     await sleep(2500);
   }
-  if (statusCode !== "FINISHED") { await log("Video masih diproses Instagram — dicek lagi menit berikutnya."); return { processing: true, runId: run.id }; }
-  await log("Video siap");
-
-  r = await igCall("POST", `/${igu}/media_publish`, { creation_id: containerId, access_token: token });
-  if (!r.json.id) return fail(r.json.error?.message || "Gagal menerbitkan ke Instagram.");
-  const mediaId = r.json.id;
+  const what = post.post_type === "feed" ? "Feed" : "Video";
+  let mediaId;
+  if (statusCode === "PUBLISHED") {
+    // The earlier tick published, then died before recording it (8 Dec 2026, Outentika feed).
+    mediaId = await landedMediaId(igu, token, run.created_at, post.post_type === "story");
+    if (!mediaId) return fail(LANDED_MISSING);
+    await log(`${what} ternyata sudah terbit di menit sebelumnya — tidak diposting ulang.`);
+  } else {
+    if (statusCode !== "FINISHED") { await log(`${what} masih diproses Instagram — dicek lagi menit berikutnya.`); return { processing: true, runId: run.id }; }
+    await log(`${what} siap`);
+    r = await igCall("POST", `/${igu}/media_publish`, { creation_id: containerId, access_token: token });
+    if (!r.json.id) return fail(r.json.error?.message || "Gagal menerbitkan ke Instagram.");
+    mediaId = r.json.id;
+  }
   r = await igCall("GET", `/${mediaId}`, { fields: "permalink", access_token: token });
   const permalink = r.json.permalink || null;
   await log("Dipublikasikan ✓");

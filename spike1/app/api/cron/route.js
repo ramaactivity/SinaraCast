@@ -279,7 +279,7 @@ export async function POST(request) {
   const resumed = [];
   try {
     const { data: pending = [] } = due("resume_runs") ? await svc.from("post_run")
-      .select("id, channel_id, scheduled_post_id, rule_id, image_id, ig_media_id")
+      .select("id, channel_id, scheduled_post_id, rule_id, image_id, ig_media_id, created_at")
       .eq("status", "publishing").not("ig_media_id", "is", null)
       .gte("created_at", staleIso) : { data: [] };
     for (const run of pending || []) {
