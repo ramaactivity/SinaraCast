@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { svcClient, publishForRule, roleForNow, notify, publishStoryOneoff, publishFeedOneoff, publishReelsOneoff, resumeOneoffContainer, resumeRuleStory, refreshTokensDue, refreshPlanMetricsDue, refreshRunMetricsDue, snapshotFollowersDue } from "../../../lib/publishCore";
+import { svcClient, publishForRule, roleForNow, notify, publishStoryOneoff, remindStoryOneoff, publishFeedOneoff, publishReelsOneoff, resumeOneoffContainer, resumeRuleStory, refreshTokensDue, refreshPlanMetricsDue, refreshRunMetricsDue, snapshotFollowersDue } from "../../../lib/publishCore";
 import { publishTikTokVideoScheduled, resumeTikTokVideo } from "../../../lib/tiktokCore";
 import { publishThreadsScheduled, resumeThreads } from "../../../lib/threadsCore";
 import { safeEqual } from "../../../lib/secure";
@@ -332,7 +332,7 @@ export async function POST(request) {
   const chIds = Object.keys(chById);
   if (chIds.length && due("due_posts")) {
     const { data: posts = [] } = await svc.from("scheduled_post")
-      .select("id, channel_id, post_type, caption, first_comment, scheduled_at, status, cover_offset_ms, cover_path")
+      .select("id, channel_id, post_type, caption, first_comment, scheduled_at, status, cover_offset_ms, cover_path, manual_post")
       .eq("status", "scheduled")
       .lte("scheduled_at", new Date().toISOString())
       .in("channel_id", chIds);
@@ -346,6 +346,7 @@ export async function POST(request) {
       try {
         const res = post.post_type === "feed" ? await publishFeedOneoff(svc, { channel, post })
           : post.post_type === "reels" ? await publishReelsOneoff(svc, { channel, post })
+          : post.manual_post ? await remindStoryOneoff(svc, { channel, post })
           : await publishStoryOneoff(svc, { channel, post });
         if (res.skipped) continue;
         oneoffs.push({ oneoff: post.id, type: post.post_type, channel: channel.slug, ok: res.ok, error: res.error, permalink: res.permalink });

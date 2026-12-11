@@ -208,6 +208,9 @@ export function ComposerView() {
   const [media, setMedia] = uCo([]); // [{ storage_path, url, width, height, format, bytes, aspect_ok, assetId? }]
   const [caption, setCaption] = uCo("");
   const [firstComment, setFirstComment] = uCo("");
+  // Story "posting manual": the engine sends the file + sticker note (kept in caption)
+  // to Telegram instead of publishing, because Instagram's API can't add stickers.
+  const [manual, setManual] = uCo(false);
   // params.date (e.g. from the Hari Spesial page) pre-fills the schedule date.
   // Publish dates (WIB, "YYYY-MM-DD"). A Story may run on several dates; every
   // other type keeps exactly one, so this array simply holds a single entry.
@@ -247,6 +250,7 @@ export function ComposerView() {
       setType(["feed", "reels", "tiktok_video", "threads"].includes(post.post_type) ? post.post_type : "story");
       setCaption(post.caption || "");
       setFirstComment(post.first_comment || "");
+      setManual(!!post.manual_post);
       setOrigStatus(post.status);
       const o = post.tiktok_options || {};
       if (post.post_type === "tiktok_video") setTk((s) => ({ ...s, privacy: o.privacy_level || "SELF_ONLY", allowComment: o.allow_comment !== false, allowDuet: o.allow_duet !== false, allowStitch: o.allow_stitch !== false, commercial: !!o.commercial_content, yourBrand: !!o.your_brand, branded: !!o.branded_content, musicOk: !!o.music_ok }));
@@ -342,7 +346,9 @@ export function ComposerView() {
   const tkValid = !isTikVid || (tk.musicOk && (!tk.commercial || tk.yourBrand || tk.branded) && !(tk.branded && tk.privacy === "SELF_ONLY"));
   // Feed needs a caption; others optional. All need media, except Threads (text OR media).
   const hasBody = isTh ? (media.length > 0 || !!caption.trim()) : media.length > 0;
-  const valid = hasBody && dates.length > 0 && !overCap && (!isFeed || caption.trim()) && tkValid;
+  const isManual = isStory && manual;
+  const tgOk = !!app.settings?.telegram?.connected;
+  const valid = hasBody && dates.length > 0 && !overCap && (!isFeed || caption.trim()) && tkValid && (!isManual || tgOk);
   // Postingan yang sudah terbit tidak bisa dijadwalkan ulang (cegah terbit dua kali).
   const locked = !!postId && ["published", "publishing"].includes(origStatus);
 
@@ -474,7 +480,8 @@ export function ComposerView() {
 
   async function save(status) {
     if (!valid) {
-      app.toast(!dates.length ? t("Pilih minimal satu tanggal.")
+      app.toast(isManual && !tgOk && hasBody ? t("Sambungkan Telegram dulu untuk posting manual.")
+        : !dates.length ? t("Pilih minimal satu tanggal.")
         : overCap ? t("Tulisan kepanjangan, maksimal {0} karakter", [capLimit])
         : isTh ? t("Isi tulisan atau media dulu")
         : isFeed ? t("Lengkapi media & caption dulu") : t("Lengkapi media dulu"), "error");
@@ -492,7 +499,7 @@ export function ComposerView() {
       music_ok: tk.musicOk,
     } : null;
     const payload = {
-      channelDbId: channel._id, postType: type, caption: hasCaption ? caption.trim() : null,
+      channelDbId: channel._id, postType: type, caption: (hasCaption || isManual) ? caption.trim() : null, manualPost: isManual,
       firstComment: (hasCaption && !isTikVid && !isTh) ? firstComment.trim() : null, scheduledAtISOs: scheduledISOs(), status, images: media,
       coverOffsetMs: isVideoType && coverMode === "frame" ? Math.round(coverMs) : null,
       coverPath: isReels && coverMode === "image" ? (coverImg?.storage_path || null) : null,
@@ -716,6 +723,32 @@ export function ComposerView() {
             )}
           </Panel>
 
+          {isStory && (
+            <Panel>
+              <SectionTitle sub={t("Instagram tidak mengizinkan aplikasi lain menambah stiker")}><StepTitle n={3} accent={b.accent} soft={b.soft}>{t("Cara terbit")}</StepTitle></SectionTitle>
+              <Segmented full value={manual ? "manual" : "auto"} onChange={(v) => setManual(v === "manual")}
+                options={[{ value: "auto", label: "Otomatis" }, { value: "manual", label: "Posting manual" }]} />
+              <div style={{ fontFamily: FCo, fontSize: 12, color: "var(--ink-500)", lineHeight: 1.5, marginTop: 10 }}>
+                {manual
+                  ? t("Untuk Story yang butuh musik, polling, pertanyaan, atau stiker lain. Saat jamnya tiba, file-nya dikirim ke Telegram, lalu kamu posting sendiri dari aplikasi Instagram.")
+                  : t("SinaraCast memposting Story ini sendiri, tanpa stiker.")}
+              </div>
+              {manual && (
+                <>
+                  <Field label={t("Stiker yang mau ditambah (opsional)")} hint={t("Ikut dikirim ke Telegram sebagai pengingat.")} style={{ marginTop: 14 }}>
+                    <Textarea value={caption} onChange={e => setCaption(e.target.value)} style={{ minHeight: 64 }} placeholder={t("Mis. musik: lagu yang lagi ramai · polling: Kopi susu atau americano?")} />
+                  </Field>
+                  {!tgOk && (
+                    <div style={{ display: "flex", gap: 9, alignItems: "center", flexWrap: "wrap", marginTop: 12, background: "var(--st-failed-bg)", borderRadius: 11, padding: "10px 12px" }}>
+                      <span style={{ flex: "1 1 200px", fontFamily: FCo, fontSize: 12, color: "var(--ink-700)", lineHeight: 1.45 }}>{t("Telegram belum disambungkan, jadi pengingatnya belum bisa dikirim.")}</span>
+                      <Button size="sm" variant="secondary" onClick={() => app.connectTelegram()}>{t("Sambungkan Telegram")}</Button>
+                    </div>
+                  )}
+                </>
+              )}
+            </Panel>
+          )}
+
           {hasCaption && (
             <Panel>
               <SectionTitle sub={t("{0} / {1} karakter{2}", [caption.length, capLimit, (isReels || isTikVid || (isTh && media.length)) ? " · opsional" : ""])}><StepTitle n={3} accent={b.accent} soft={b.soft}>{t("Tulisan (caption)")}</StepTitle></SectionTitle>
@@ -743,7 +776,7 @@ export function ComposerView() {
         {/* schedule + preview */}
         <div style={{ display: "flex", flexDirection: "column", gap: 16, position: app.isMobile ? "static" : "sticky", top: 92 }}>
           <Panel strong>
-            <SectionTitle sub={t("Waktu WIB")}><StepTitle n={hasCaption ? 4 : 3} accent={b.accent} soft={b.soft}>{t("Kapan terbit")}</StepTitle></SectionTitle>
+            <SectionTitle sub={t("Waktu WIB")}><StepTitle n={(hasCaption || isStory) ? 4 : 3} accent={b.accent} soft={b.soft}>{isManual ? t("Kapan diingatkan") : t("Kapan terbit")}</StepTitle></SectionTitle>
             {isStory ? <StoryDates dates={dates} setDates={setDates} /> : (
               <>
                 <Field label={t("Tanggal")}><DateField value={date} min={todayWib()} onChange={setDate} /></Field>
@@ -761,7 +794,9 @@ export function ComposerView() {
             </div>
             <div style={{ display: "flex", gap: 9, marginTop: 14, background: "var(--green-100)", borderRadius: 11, padding: "10px 12px" }}>
               <Icons.info size={15} style={{ color: "var(--green-500)", flex: "0 0 auto", marginTop: 1 }} />
-              <span style={{ fontFamily: FCo, fontSize: 11.5, color: "var(--ink-600)", lineHeight: 1.45 }}>{dates.length > 1
+              <span style={{ fontFamily: FCo, fontSize: 11.5, color: "var(--ink-600)", lineHeight: 1.45 }}>{isManual
+                ? t("Di jam ini file Story dan catatan stikernya masuk ke Telegram kamu. SinaraCast tidak memposting Story ini.")
+                : dates.length > 1
                 ? t("Terbit sekali di tiap tanggal yang kamu pilih, jam {0} WIB. Tiap tanggal dijamin tidak terbit dua kali.", [time.replace(":", ".")])
                 : t("Terbit otomatis sekali di waktu yang kamu pilih. Dijamin tidak terbit dua kali.")}</span>
             </div>

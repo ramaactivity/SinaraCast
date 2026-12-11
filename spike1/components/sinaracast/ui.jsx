@@ -124,12 +124,14 @@ export const ST = {
   Active: ["var(--st-success)", "var(--st-success-bg)"],
   Inactive: ["var(--st-skipped)", "var(--st-skipped-bg)"],
   Draft: ["var(--st-scheduled)", "var(--st-scheduled-bg)"],
+  Reminded: ["var(--st-publishing)", "var(--st-publishing-bg)"],
 };
 // Indonesian display labels (keys stay English for color/logic lookups).
 export const ST_LABEL = {
   Published: "Terbit", Publishing: "Diproses", Scheduled: "Terjadwal", Failed: "Gagal",
   Skipped: "Dilewati", Paused: "Dijeda", Connected: "Tersambung", Expiring: "Segera kedaluwarsa",
   "Needs reconnect": "Perlu disambungkan", Active: "Aktif", Inactive: "Nonaktif", Draft: "Draf",
+  Reminded: "Diingatkan",
 };
 export const statusLabel = (s) => t(ST_LABEL[s]) || s;
 export function Status({ s, pulse }) {

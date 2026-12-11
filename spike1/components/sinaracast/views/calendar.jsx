@@ -78,6 +78,7 @@ const ST_C = {
   Published: { dot: "var(--st-success)", bg: "var(--st-success-bg)" },
   Draft: { dot: "var(--st-skipped)", bg: "var(--st-skipped-bg)" },
   Skipped: { dot: "var(--st-skipped)", bg: "var(--st-skipped-bg)" },
+  Reminded: { dot: "var(--st-publishing)", bg: "var(--st-publishing-bg)" },
 };
 const stColor = (s) => ST_C[s] || { dot: "var(--st-scheduled)", bg: "var(--st-scheduled-bg)" };
 // A one-off's implied platform (recurring runs are always Instagram).

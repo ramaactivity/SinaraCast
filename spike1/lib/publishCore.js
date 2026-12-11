@@ -616,6 +616,78 @@ export async function publishStoryOneoff(svc, { channel, post }) {
   return { ok: true, permalink, runId: run.id };
 }
 
+// Telegram's bot upload cap is 50 MB; anything bigger goes out as a download link.
+const TG_UPLOAD_MAX = 49 * 1024 * 1024;
+
+// The reminder text sent with the file. Pure so it can be checked without Telegram.
+export function manualStoryText(akun, note) {
+  return [
+    `Waktunya posting Story — ${akun}`,
+    note ? `Stiker yang mau ditambah: ${note}` : null,
+    "Simpan file ini, buka Instagram → Story, pilih file-nya, tambahkan stiker, lalu bagikan.",
+  ].filter(Boolean).join("\n\n");
+}
+
+// Story "posting manual": Instagram's API cannot add music, polls, questions or other
+// stickers, so instead of publishing, send the file + sticker note to the owner's
+// Telegram at the scheduled time and let them post it from the Instagram app. Same
+// atomic claim as publishStoryOneoff, so a reminder is never sent twice.
+export async function remindStoryOneoff(svc, { channel, post }) {
+  const { data: claimed } = await svc.from("scheduled_post")
+    .update({ status: "publishing" }).eq("id", post.id).eq("status", "scheduled").select("id").maybeSingle();
+  if (!claimed) return { skipped: true };
+  const akun = channel.handle || channel.slug || "akun";
+  const fail = async (reason) => {
+    await svc.from("scheduled_post").update({ status: "failed" }).eq("id", post.id);
+    await notify(svc, { ownerId: channel.owner_id, channelId: channel.id, type: "error", title: `Pengingat Story gagal dikirim — ${akun}`, body: reason });
+    return { ok: false, error: reason };
+  };
+
+  const { data: s } = await svc.from("app_settings").select("telegram_chat_id, telegram_connected").eq("owner_id", channel.owner_id).maybeSingle();
+  if (!TG_TOKEN) return fail("Bot Telegram belum disetel di server.");
+  if (!s?.telegram_connected || !s?.telegram_chat_id) return fail("Telegram belum disambungkan. Sambungkan di Pengaturan, lalu jadwalkan ulang Story ini.");
+
+  const { data: media = [] } = await svc.from("scheduled_post_media").select("asset_id").eq("post_id", post.id).order("position").limit(1);
+  const { data: a } = media[0]?.asset_id ? await svc.from("media_asset").select("storage_path, format").eq("id", media[0].asset_id).single() : { data: null };
+  if (!a?.storage_path) return fail("Media postingan tidak ditemukan.");
+  const url = publicImageUrl(a.storage_path);
+  const isVideo = a.format === "mp4" || a.format === "mov" || /\.(mp4|mov)$/i.test(a.storage_path);
+  const text = manualStoryText(akun, (post.caption || "").trim());
+
+  // Send the original file as a document (no Telegram recompression) so the Story
+  // keeps full quality. Too big or unreachable → send the link instead.
+  let sentFile = false, tg;
+  try {
+    const file = await fetch(url);
+    const len = Number(file.headers.get("content-length") || 0);
+    if (file.ok && len && len <= TG_UPLOAD_MAX) {
+      const ext = (a.storage_path.split(/[?#]/)[0].match(/\.(\w+)$/) || [, isVideo ? "mp4" : "jpg"])[1];
+      const form = new FormData();
+      form.append("chat_id", String(s.telegram_chat_id));
+      form.append("caption", text.slice(0, 1024));
+      form.append("document", new Blob([await file.arrayBuffer()]), `story-${akun.replace(/[^\w.-]/g, "")}.${ext}`);
+      tg = await fetch(`https://api.telegram.org/bot${TG_TOKEN}/sendDocument`, { method: "POST", body: form }).then((r) => r.json());
+      sentFile = !!tg?.ok;
+    }
+  } catch (_) { /* fall back to a link below */ }
+  if (!sentFile) {
+    tg = await fetch(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: s.telegram_chat_id, text: `${text}\n\nUnduh file-nya: ${url}` }),
+    }).then((r) => r.json()).catch((e) => ({ ok: false, description: String(e?.message || e) }));
+    if (!tg?.ok) return fail(`Telegram menolak pesan: ${tg?.description || "tidak diketahui"}.`);
+  }
+
+  await svc.from("scheduled_post").update({ status: "published" }).eq("id", post.id);
+  // In-app only: the Telegram message itself is the reminder, don't send a second one.
+  await svc.from("notification").insert({ owner_id: channel.owner_id, channel_id: channel.id, type: "info",
+    title: `Pengingat Story terkirim — ${akun}`, body: "File dan catatan stikernya sudah ada di Telegram. Posting dari aplikasi Instagram." }).then(() => {}, () => {});
+  // The file now lives in Telegram; free a transit video like a normal publish would.
+  // Link-only reminders keep the file, since that link is how it gets downloaded.
+  if (isVideo && sentFile) await releaseSharedMedia(svc, { assetId: media[0]?.asset_id, storagePath: a.storage_path, exceptPostId: post.id });
+  return { ok: true, sentFile };
+}
+
 // Auto-refresh long-lived Instagram tokens before they lapse (~60d lifetime).
 // ig_refresh_token works in Development Mode and needs no App Review; it just
 // requires a still-valid token ≥24h old. We refresh any connected channel whose
