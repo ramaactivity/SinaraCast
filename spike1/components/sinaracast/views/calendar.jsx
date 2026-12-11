@@ -3,7 +3,7 @@ import React from "react";
 import { Icons } from "../icons";
 import { useApp } from "../store";
 import { Topbar } from "../shell";
-import { BRANDS, BrandAvatar, Panel, Button, IconButton, Status, EmptyState, Skeleton, Segmented, Select, Modal, SectionTitle, PlatIcon } from "../ui";
+import { BRANDS, BrandAvatar, Panel, Button, IconButton, Status, EmptyState, Skeleton, Segmented, Select, Modal, SectionTitle, PlatIcon, humanError } from "../ui";
 import { PLATFORM } from "./contentEditor";
 import { t } from "../i18n";
 import { cancelScheduledPost } from "../dataLayer";
@@ -79,6 +79,7 @@ const ST_C = {
   Draft: { dot: "var(--st-skipped)", bg: "var(--st-skipped-bg)" },
   Skipped: { dot: "var(--st-skipped)", bg: "var(--st-skipped-bg)" },
   Reminded: { dot: "var(--st-publishing)", bg: "var(--st-publishing-bg)" },
+  Missed: { dot: "var(--st-failed)", bg: "var(--st-failed-bg)" },
 };
 const stColor = (s) => ST_C[s] || { dot: "var(--st-scheduled)", bg: "var(--st-scheduled-bg)" };
 // A one-off's implied platform (recurring runs are always Instagram).
@@ -97,7 +98,14 @@ export function CalendarView() {
   const [mode, setMode] = uCa("month");            // month | week | list
   const [sel, setSel] = uCa(null);                 // {day, items}
   const [thPost, setThPost] = uCa(null);           // Threads one-off opened in its detail dialog
-  const [monthOffset, setMonthOffset] = uCa(0);    // 0 = current month
+  // 0 = current month. Opened with params.ym (e.g. right after scheduling a post for
+  // next month) → start on that month so the new post is in view.
+  const [monthOffset, setMonthOffset] = uCa(() => {
+    const m = /^(\d{4})-(\d{2})$/.exec(app.params?.ym || "");
+    if (!m) return 0;
+    const now = new Date(Date.now() + 7 * 3600e3);
+    return (Number(m[1]) - now.getUTCFullYear()) * 12 + (Number(m[2]) - 1 - now.getUTCMonth());
+  });
   // Reset filters when the brand changes — an account/status filter from another
   // brand is meaningless here and would blank the calendar.
   React.useEffect(() => { setFilter(app.channel || "all"); setPlatFilter("all"); setStatFilter("all"); }, [app.brand]);
@@ -199,6 +207,7 @@ export function CalendarView() {
     else app.go("rules");
   };
   const createForDay = (day) => app.go("contentEditor", { brand: app.brand, date: `${ym}-${pad2(day)}` });
+  const scheduleForDay = (day) => app.go("composer", { ch: filter === "all" ? app.channel : filter, date: `${ym}-${pad2(day)}` });
 
   const brandOpts = [{ value: "all", label: t("Semua akun") }, ...brandAccts.map(a => ({ value: a.id, label: `${platMeta(a.platform).label} · ${a.handle}` }))];
   const platOpts = [{ value: "all", label: t("Semua platform") }, ...Object.entries(PLATFORM).map(([v, m]) => ({ value: v, label: m.label }))];
@@ -405,8 +414,8 @@ export function CalendarView() {
       <Topbar title={t("Kalender")} sub={t("{0} · rencana, jadwal otomatis & postingan · WIB", [app.activeBrand?.name || t("Semua")])}
         right={<div style={{ display: "flex", gap: 10, alignItems: "center" }}>
           {!app.isMobile && <Segmented options={[{ value: "month", label: t("Bulan") }, { value: "week", label: t("Minggu") }]} value={mode} onChange={setMode} />}
-          <Button variant="amber" size="sm" icon={<Icons.plus size={17} sw={2} />} onClick={() => app.go("contentEditor", { brand: app.brand })}>{t("Buat konten")}</Button>
-          <Button variant="secondary" size="sm" icon={<Icons.plus size={17} sw={2} />} onClick={() => app.go("composer", { ch: filter === "all" ? app.channel : filter })}>{t("Buat postingan")}</Button>
+          <Button variant="amber" size="sm" icon={<Icons.plus size={17} sw={2} />} onClick={() => app.go("composer", { ch: filter === "all" ? app.channel : filter })}>{t("Jadwalkan postingan")}</Button>
+          <Button variant="secondary" size="sm" icon={<Icons.plus size={17} sw={2} />} onClick={() => app.go("contentEditor", { brand: app.brand })}>{t("Rencanakan konten")}</Button>
         </div>} />
 
       {phase === "loading" && <Panel style={{ height: 520 }}><Skeleton h={28} w="30%" /><div style={{ height: 16 }} /><div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 8 }}>{Array.from({ length: 35 }).map((_, i) => <Skeleton key={i} h={80} r={12} />)}</div></Panel>}
@@ -415,7 +424,7 @@ export function CalendarView() {
         ? <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>{summaryRail}{calendarPanel}</div>
         : <div style={{ flex: 1, minHeight: 0, display: "flex", gap: 16 }}>{calendarPanel}<div style={{ width: 248, flex: "0 0 auto", overflowY: "auto" }} className="sc-scroll">{summaryRail}</div></div>)}
 
-      <DayModal sel={sel} ym={ym} monthLabel={MONTH} onClose={() => setSel(null)} openItem={openItem} createForDay={createForDay} />
+      <DayModal sel={sel} ym={ym} monthLabel={MONTH} onClose={() => setSel(null)} openItem={openItem} createForDay={createForDay} scheduleForDay={scheduleForDay} />
       <ThreadsPostModal post={thPost} monthLabel={MONTH} onClose={() => setThPost(null)} />
     </div>
   );
@@ -530,7 +539,7 @@ function ThreadsPostModal({ post, monthLabel, onClose }) {
     onConfirm: async () => {
       setBusy(true);
       try { await cancelScheduledPost(post.id); await app.reload(); app.toast(t("Postingan dibatalkan"), "success"); onClose(); }
-      catch (e) { app.toast(t("Gagal: {0}", [e.message || e]), "error"); }
+      catch (e) { app.toast(t("Gagal: {0}", [humanError(e)]), "error"); }
       setBusy(false);
     },
   });
@@ -553,17 +562,20 @@ function ThreadsPostModal({ post, monthLabel, onClose }) {
   );
 }
 
-function DayModal({ sel, ym, monthLabel, onClose, openItem, createForDay }) {
+function DayModal({ sel, ym, monthLabel, onClose, openItem, createForDay, scheduleForDay }) {
   const app = useApp();
   if (!sel) return null;
+  const todayKey = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  const canSchedule = `${ym}-${pad2(sel.day)}` >= todayKey; // a past day can still be planned, not scheduled
   return (
     <Modal open={!!sel} onClose={onClose} width={460}>
       <div style={{ padding: 24 }}>
         <SectionTitle sub={t("{0} item", [sel.items.length])} right={
           <div style={{ display: "flex", gap: 8 }}>
-            <Button size="sm" variant="amber" icon={<Icons.plus size={15} />} onClick={() => { onClose(); createForDay(sel.day); }}>{t("Buat konten")}</Button>
+            {canSchedule && <Button size="sm" variant="amber" icon={<Icons.calendar size={15} />} onClick={() => { onClose(); scheduleForDay(sel.day); }}>{t("Jadwalkan")}</Button>}
+            <Button size="sm" variant="secondary" icon={<Icons.plus size={15} />} onClick={() => { onClose(); createForDay(sel.day); }}>{t("Rencanakan")}</Button>
           </div>}>{pad2(sel.day)} {monthLabel}</SectionTitle>
-        {sel.items.length === 0 && <div style={{ padding: "20px 0", textAlign: "center", fontFamily: FCa, fontSize: 13, color: "var(--ink-400)" }}>{t("Belum ada apa pun di hari ini. Buat konten untuk mulai merencanakan.")}</div>}
+        {sel.items.length === 0 && <div style={{ padding: "20px 0", textAlign: "center", fontFamily: FCa, fontSize: 13, color: "var(--ink-400)" }}>{t("Belum ada apa pun di hari ini.")}</div>}
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {sel.items.map((it, i) => {
             const b = brandFor(it.ch, allChannels(app));

@@ -10,13 +10,12 @@ const FOb = "var(--font)";
 
 export function OnboardingView() {
   const app = useApp();
-  // Progress derived from real state: connecting a channel implies the Meta
-  // app + Business steps are done; Telegram from the linked flag.
+  // Progress derived from real state: connecting a channel implies the
+  // Professional-account step is done; Telegram from the linked flag.
   const chCt = app.channels.length;
   const tgOn = !!app.settings.telegram.connected;
   const steps = [
-    { id: "dev", title: t("Akun developer Meta"), done: chCt > 0 },
-    { id: "biz", title: t("Ubah IG ke Business + hubungkan Page"), done: chCt > 0 },
+    { id: "biz", title: t("Ubah Instagram ke akun Profesional"), done: chCt > 0 },
     { id: "connect", title: t("Sambungkan akun ({0})", [chCt]), done: chCt > 0 },
     { id: "telegram", title: t("Siapkan Telegram"), done: tgOn },
   ];
@@ -72,9 +71,8 @@ export function OnboardingView() {
 }
 
 const STEP_BODY = {
-  dev: ["Buat akun developer Meta", ["Buka developers.facebook.com dan masuk.", "Buat aplikasi baru, pilih tipe Business.", "Catat App ID; dipakai saat menyambungkan akun."]],
-  biz: ["Ubah IG ke Business + hubungkan Page", ["Di Instagram, ubah akun ke Professional, lalu Business.", "Tautkan setiap akun IG ke Facebook Page-nya.", "Pastikan kamu admin Page tersebut."]],
-  connect: ["Sambungkan akun", ["Klik ‘Sambungkan akun’, popup Instagram akan terbuka.", "Masuk & beri izin (untuk memposting konten).", "Ulangi untuk tiap akun (maks 4)."]],
+  biz: ["Ubah Instagram ke akun Profesional", ["Di aplikasi Instagram, buka Pengaturan, lalu Jenis akun dan alat.", "Pilih Beralih ke akun profesional, lalu pilih Bisnis atau Kreator.", "Akun pribadi belum bisa diposting otomatis, jadi langkah ini wajib."]],
+  connect: ["Sambungkan akun", ["Klik ‘Sambungkan akun’, jendela Instagram akan terbuka.", "Masuk & beri izin (untuk memposting konten).", "Ulangi untuk tiap akun (maks 4)."]],
   telegram: ["Siapkan Telegram", ["Klik ‘Hubungkan Telegram’, bot SinaraCast akan terbuka.", "Tekan Start di Telegram.", "Otomatis tersambung. Pemberitahuan posting akan masuk ke sana."]],
 };
 
@@ -92,15 +90,10 @@ function StepDetail({ step, idx, total, onComplete, onBack, app }) {
           </div>
         ))}
       </div>
-      <div style={{ background: "var(--primary-100)", borderRadius: 13, padding: "13px 16px", display: "flex", gap: 10, marginBottom: 24 }}>
-        <Icons.info size={18} style={{ color: "var(--primary-500)", flex: "0 0 auto", marginTop: 1 }} />
-        <span style={{ fontFamily: FOb, fontSize: 12.5, color: "#B07B22", lineHeight: 1.5 }}>{t("Butuh detail lengkap? Buka panduan Meta untuk langkah demi langkah.")}</span>
-      </div>
       <div style={{ display: "flex", gap: 10 }}>
         {idx > 0 && <Button variant="secondary" icon={<Icons.chevLeft size={17} />} onClick={onBack}>{t("Sebelumnya")}</Button>}
-        <Button variant="ghost" icon={<Icons.external size={16} />} onClick={() => app.toast(t("Membuka panduan…"), "info")}>{t("Buka panduan")}</Button>
         <div style={{ marginLeft: "auto" }}>
-          <Button variant="primary" icon={step.done ? <Icons.check size={17} /> : <Icons.chevRight size={17} />} iconRight onClick={onComplete}>{step.done ? t("Selesai ✓") : step.id === "connect" ? t("Sambungkan akun") : step.id === "telegram" ? t("Hubungkan Telegram") : t("Tandai selesai")}</Button>
+          <Button variant="primary" icon={step.done ? <Icons.check size={17} /> : <Icons.chevRight size={17} />} iconRight onClick={onComplete}>{step.done ? t("Selesai") : step.id === "connect" ? t("Sambungkan akun") : step.id === "telegram" ? t("Hubungkan Telegram") : t("Tandai selesai")}</Button>
         </div>
       </div>
     </div>

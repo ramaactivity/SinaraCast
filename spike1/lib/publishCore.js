@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { humanReason } from "./humanReason.js";
 
 const URL_ = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
 // Vercel sets SUPABASE_SERVICE_ROLE_KEY; local .env.local writes it as
@@ -142,6 +143,7 @@ async function releaseSharedMedia(svc, { assetId, storagePath, exceptPostId }) {
 // Also fans out to Telegram if the owner has it connected.
 export async function notify(svc, { ownerId, channelId, type, title, body, runId }) {
   if (!ownerId) return;
+  body = humanReason(body); // raw platform errors → plain Indonesian (raw stays in post_attempt)
   try {
     await svc.from("notification").insert({
       owner_id: ownerId, channel_id: channelId || null, type, title, body, run_id: runId || null,

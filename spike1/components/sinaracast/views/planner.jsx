@@ -19,7 +19,7 @@ const brandAv = (name) => ({ name: name || "—", short: (name || "?").slice(0, 
 
 const FORMAT_LABEL = { story: "Story", feed: "Feed", reels: "Reels", carousel: "Carousel", video: "Video", single_image: "Gambar tunggal", thread: "Thread" };
 const PLAN_ORDER = ["idea", "draft", "review", "approved", "revision", "ready", "posted"];
-const PLAN_LABEL = { idea: "Ide", draft: "Draf", review: "Review", approved: "Disetujui", revision: "Revisi", ready: "Siap", posted: "Posted" };
+const PLAN_LABEL = { idea: "Ide", draft: "Draf", review: "Ditinjau", approved: "Disetujui", revision: "Revisi", ready: "Siap", posted: "Terposting" };
 const PLAN_ST_COLOR = {
   idea: "var(--st-skipped)", draft: "var(--st-skipped)", review: "var(--st-publishing)",
   approved: "var(--st-scheduled)", revision: "var(--st-failed)", ready: "var(--st-scheduled)", posted: "var(--st-success)",
@@ -165,7 +165,7 @@ export function PlannerView() {
             {!app.isMobile && <Div />}
             <Stat label={t("Siap terbit")} value={ct(["review", "approved", "revision", "ready"])} sub={t("dalam antrean")} />
             {!app.isMobile && <Div />}
-            <Stat label={t("Sudah posted")} value={ct(["posted"])} sub={t("terbit")} color="var(--st-success)" />
+            <Stat label={t("Sudah diposting")} value={ct(["posted"])} sub={t("terbit")} color="var(--st-success)" />
           </div>
         </Panel>
       )}
@@ -206,7 +206,7 @@ export function PlannerView() {
       {/* empty: no content at all in this brand */}
       {phase === "ready" && brandPlans.length === 0 && (
         <Panel pad={0}><EmptyState icon={<Icons.layers size={28} />} title={t("Belum ada konten")}
-          body={t("Mulai rencanakan konten untuk {0} — judul, jadwal, status, semua platform di satu tempat. Atau biar AI yang usulkan ide dulu.", [brand?.name || t("brand ini")])}
+          body={t("Mulai rencanakan konten untuk {0}: judul, jadwal, status, semua platform di satu tempat. Atau biar AI yang usulkan ide dulu.", [brand?.name || t("brand ini")])}
           action={<div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
             <Button variant="amber" icon={<Icons.sparkle size={16} />} onClick={() => setGenOpen(true)}>{t("Buatkan ide dengan AI")}</Button>
             <Button variant="secondary" icon={<Icons.plus size={16} sw={2} />} onClick={() => create()}>{t("Buat manual")}</Button>
@@ -322,7 +322,7 @@ function IdeaGenerator({ open, onClose, brandId, brandName, accounts, token, toa
         plannedDate: wibDatePlus(1 + i * 2), plannedTime: null,
         title: idea.title, contentType: idea.contentType, pillar: idea.pillar,
         format: idea.format, goal: idea.goal,
-        notes: idea.angle ? `Angle: ${idea.angle}` : null,
+        notes: idea.angle ? `Sudut pandang: ${idea.angle}` : null,
         status: "idea",
       }));
       await createContentPlansBatch(items);

@@ -4,7 +4,7 @@ import { Icons } from "./icons";
 import { loadAll, setRuleActive, setChannelPaused, setPauseAll, saveSettingsFields, markNotifRead, markAllNotifsRead, renameChannel, archiveChannel, deleteAllData, setDayOverride, clearDayOverride, todayWibKey } from "./dataLayer";
 import { AppCtx } from "./store";
 import { Sidebar } from "./shell";
-import { Panel, EmptyState, Toast, ConfirmDialog, AlertDialog, Spinner } from "./ui";
+import { Panel, EmptyState, Toast, ConfirmDialog, AlertDialog, Spinner, humanError } from "./ui";
 import { Landing } from "./views/landing";
 import { supabase } from "./supabaseClient";
 import { readTheme, writeTheme, DEFAULT_THEME } from "./theme";
@@ -210,7 +210,7 @@ export default function SinaraCast() {
         reload().catch((e) => console.error("reload after connect failed", e));
         return;
       }
-      showToast(d.status === "reconnected" ? t("@{0} tersambung kembali ✓", [d.name]) : t("Channel @{0} tersambung ✓", [d.name]), "success");
+      showToast(d.status === "reconnected" ? t("@{0} tersambung kembali ✓", [d.name]) : t("Akun @{0} tersambung", [d.name]), "success");
       setView("connections");
       reload().catch((e) => console.error("reload after connect failed", e));
     };
@@ -228,7 +228,7 @@ export default function SinaraCast() {
     window.history.replaceState({}, "", window.location.pathname); // clean the URL
     if (err) { showToast(t("Gagal menyambungkan: {0}", [err]), "error"); return; }
     const name = connected || reconnected;
-    showToast(connected ? t("Channel @{0} tersambung ✓", [name]) : t("@{0} tersambung kembali ✓", [name]), "success");
+    showToast(connected ? t("Akun @{0} tersambung", [name]) : t("@{0} tersambung kembali ✓", [name]), "success");
     setView("connections");
     reload().catch((e) => console.error("reload after connect failed", e));
   }, [session]);
@@ -267,16 +267,16 @@ export default function SinaraCast() {
     const left = window.screenX + Math.max(0, (window.outerWidth - w) / 2);
     const top = window.screenY + Math.max(0, (window.outerHeight - h) / 2);
     const popup = window.open("about:blank", "sinara_oauth", `width=${w},height=${h},left=${left},top=${top}`);
-    if (!popup) { showToast(t("Popup diblokir browser — izinkan popup untuk situs ini lalu coba lagi."), "error"); return; }
+    if (!popup) { showToast(t("Jendela login diblokir browser. Izinkan pop-up untuk situs ini, lalu coba lagi."), "error"); return; }
     try {
       popup.document.write(`<!doctype html><meta charset="utf-8"><body style="font-family:system-ui;display:grid;place-items:center;height:100vh;margin:0;background:#f6f5fb;color:#8c909e">${t("Menyiapkan otorisasi {0}…", [label])}</body>`);
       const res = await fetch(startUrl, { method: "POST", headers: { Authorization: `Bearer ${session?.access_token}` } });
       const j = await res.json().catch(() => ({}));
-      if (!j.ok || !j.url) throw new Error(j.error || t("Gagal memulai OAuth"));
+      if (!j.ok || !j.url) throw new Error(j.error || t("Gagal membuka halaman login"));
       popup.location.href = j.url;
     } catch (e) {
       try { popup.close(); } catch {}
-      showToast(t("Gagal: {0}", [e.message || e]), "error");
+      showToast(t("Gagal: {0}", [humanError(e)]), "error");
     }
   };
   // `expect` = handle of the account being reconnected (omit when adding a new one).
@@ -299,8 +299,8 @@ export default function SinaraCast() {
       showToast(t("“{0}” terbit ✓", [r.name]), "success");
       await reload();
     } catch (e) {
-      updateRule(r.id, { todayStatus: "Failed", failReason: String(e.message || e) });
-      showToast(t("Gagal: {0}", [e.message || e]), "error");
+      updateRule(r.id, { todayStatus: "Failed", failReason: humanError(e) });
+      showToast(t("Gagal: {0}", [humanError(e)]), "error");
     }
   };
 
@@ -313,7 +313,7 @@ export default function SinaraCast() {
       await reload();
     } catch (e) {
       updateRule(r.id, { active: !v });
-      showToast(t("Gagal menyimpan: {0}", [e.message || e]), "error");
+      showToast(t("Gagal menyimpan: {0}", [humanError(e)]), "error");
     }
   };
   const toggleChannelPause = async (c, label) => {
@@ -326,7 +326,7 @@ export default function SinaraCast() {
     } catch (e) {
       const undo = (cs) => cs.map(x => x.id === c.id ? { ...x, paused: c.paused } : x);
       setChannels(undo); setThreadsChannels(undo);
-      showToast(t("Gagal menyimpan: {0}", [e.message || e]), "error");
+      showToast(t("Gagal menyimpan: {0}", [humanError(e)]), "error");
     }
   };
   const togglePauseAll = async (v) => {
@@ -336,7 +336,7 @@ export default function SinaraCast() {
       showToast(v ? t("Semua posting dijeda") : t("Posting dilanjutkan"), "info");
     } catch (e) {
       setSettings(p => ({ ...p, pauseAll: !v }));
-      showToast(t("Gagal menyimpan: {0}", [e.message || e]), "error");
+      showToast(t("Gagal menyimpan: {0}", [humanError(e)]), "error");
     }
   };
   // Telegram linking: open the bot deep link, then poll app_settings until the
@@ -361,7 +361,7 @@ export default function SinaraCast() {
         } catch { /* keep polling */ }
         if (tries >= 20) clearInterval(iv);
       }, 3000);
-    } catch (e) { showToast(t("Gagal: {0}", [e.message || e]), "error"); }
+    } catch (e) { showToast(t("Gagal: {0}", [humanError(e)]), "error"); }
   };
   const disconnectTelegram = () => saveSettings({ telegram: { connected: false, handle: "" } });
   const testTelegram = async () => {
@@ -370,24 +370,24 @@ export default function SinaraCast() {
       const j = await res.json().catch(() => ({}));
       if (!j.ok) throw new Error(j.error || t("Gagal"));
       showToast(t("Pesan tes dikirim ke Telegram ✓"), "success");
-    } catch (e) { showToast(t("Gagal: {0}", [e.message || e]), "error"); }
+    } catch (e) { showToast(t("Gagal: {0}", [humanError(e)]), "error"); }
   };
 
   // Per-day overrides for a rule (persisted so the engine actually honors them).
   const skipToday = async (r) => {
     updateRule(r.id, { todayStatus: "Skipped", nextRun: t("Dilewati hari ini"), todayOverride: "skip" });
     try { await setDayOverride(r.id, todayWibKey(), "skip"); showToast(t("“{0}” dilewati hari ini", [r.name]), "info"); }
-    catch (e) { showToast(t("Gagal: {0}", [e.message || e]), "error"); await reload(); }
+    catch (e) { showToast(t("Gagal: {0}", [humanError(e)]), "error"); await reload(); }
   };
   const unskipToday = async (r) => {
     updateRule(r.id, { todayStatus: "Scheduled", todayOverride: null });
     try { await clearDayOverride(r.id, todayWibKey()); await reload(); showToast(t("“{0}” diaktifkan lagi hari ini", [r.name]), "info"); }
-    catch (e) { showToast(t("Gagal: {0}", [e.message || e]), "error"); await reload(); }
+    catch (e) { showToast(t("Gagal: {0}", [humanError(e)]), "error"); await reload(); }
   };
   const swapToday = async (r, imageId, url) => {
     updateRule(r.id, { thumbUrl: url || r.thumbUrl, todayOverride: "swap" });
     try { await setDayOverride(r.id, todayWibKey(), "swap", imageId); showToast(t("Gambar untuk hari ini diganti"), "success"); }
-    catch (e) { showToast(t("Gagal: {0}", [e.message || e]), "error"); await reload(); }
+    catch (e) { showToast(t("Gagal: {0}", [humanError(e)]), "error"); await reload(); }
   };
 
   // Rename a channel's display name (optimistic + persist).
@@ -395,15 +395,15 @@ export default function SinaraCast() {
     const trimmed = (name || "").trim();
     if (!trimmed) return showToast(t("Nama tidak boleh kosong"), "error");
     setChannels(cs => cs.map(x => x.id === c.id ? { ...x, name: trimmed } : x));
-    try { await renameChannel(c._id, trimmed); showToast(t("Nama channel diperbarui"), "success"); }
-    catch (e) { showToast(t("Gagal: {0}", [e.message || e]), "error"); await reload(); }
+    try { await renameChannel(c._id, trimmed); showToast(t("Nama akun diperbarui"), "success"); }
+    catch (e) { showToast(t("Gagal: {0}", [humanError(e)]), "error"); await reload(); }
   };
   // Archive (remove) a channel — disappears from the app, its rules stop firing.
   const archiveChannelFn = async (c) => {
     setChannels(cs => cs.filter(x => x.id !== c.id));
     setThreadsChannels(cs => cs.filter(x => x._id !== c._id));
-    try { await archiveChannel(c._id); showToast(t("{0} dihapus — rule-nya berhenti memposting", [c.name]), "success"); }
-    catch (e) { showToast(t("Gagal menghapus: {0}", [e.message || e]), "error"); await reload(); }
+    try { await archiveChannel(c._id); showToast(t("{0} dilepas dari SinaraCast. Jadwalnya berhenti memposting.", [c.name]), "success"); }
+    catch (e) { showToast(t("Gagal menghapus: {0}", [humanError(e)]), "error"); await reload(); }
   };
   // Export the user's data as a downloadable JSON file (client-side).
   const exportData = () => {
@@ -415,8 +415,8 @@ export default function SinaraCast() {
       a.href = url; a.download = `sinaracast-export-${new Date().toISOString().slice(0, 10)}.json`;
       document.body.appendChild(a); a.click(); a.remove();
       URL.revokeObjectURL(url);
-      showToast(t("Data diekspor — JSON terunduh"), "success");
-    } catch (e) { showToast(t("Gagal ekspor: {0}", [e.message || e]), "error"); }
+      showToast(t("Data terunduh"), "success");
+    } catch (e) { showToast(t("Gagal ekspor: {0}", [humanError(e)]), "error"); }
   };
   // Wipe all of the user's content (channels cascade + notifications).
   const deleteEverything = async () => {
@@ -425,7 +425,7 @@ export default function SinaraCast() {
       await reload();
       setView("connections");
       showToast(t("Semua data dihapus"), "success");
-    } catch (e) { showToast(t("Gagal menghapus: {0}", [e.message || e]), "error"); }
+    } catch (e) { showToast(t("Gagal menghapus: {0}", [humanError(e)]), "error"); }
   };
 
   // Persist Settings-view preference fields (telegram, daily ping, grace).
@@ -438,7 +438,7 @@ export default function SinaraCast() {
       if (withToast) showToast(t("Pengaturan disimpan"), "success");
     } catch (e) {
       if (prev) setSettings(prev);
-      showToast(t("Gagal menyimpan: {0}", [e.message || e]), "error");
+      showToast(t("Gagal menyimpan: {0}", [humanError(e)]), "error");
     }
   };
 

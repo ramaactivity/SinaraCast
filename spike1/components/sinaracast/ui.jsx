@@ -125,15 +125,32 @@ export const ST = {
   Inactive: ["var(--st-skipped)", "var(--st-skipped-bg)"],
   Draft: ["var(--st-scheduled)", "var(--st-scheduled-bg)"],
   Reminded: ["var(--st-publishing)", "var(--st-publishing-bg)"],
+  Missed: ["var(--st-failed)", "var(--st-failed-bg)"],
 };
 // Indonesian display labels (keys stay English for color/logic lookups).
 export const ST_LABEL = {
   Published: "Terbit", Publishing: "Diproses", Scheduled: "Terjadwal", Failed: "Gagal",
   Skipped: "Dilewati", Paused: "Dijeda", Connected: "Tersambung", Expiring: "Segera kedaluwarsa",
   "Needs reconnect": "Perlu disambungkan", Active: "Aktif", Inactive: "Nonaktif", Draft: "Draf",
-  Reminded: "Diingatkan",
+  Reminded: "Diingatkan", Missed: "Terlewat",
 };
 export const statusLabel = (s) => t(ST_LABEL[s]) || s;
+
+// Server and library errors arrive in English ("Failed to fetch", RLS, JWT…). The owner
+// gets plain Indonesian; our own Indonesian messages pass through unchanged. The raw
+// text stays in the console for debugging.
+export function humanError(e) {
+  const m = String(e?.message || e || "");
+  if (m) console.warn("[SinaraCast]", m);
+  if (/failed to fetch|networkerror|load failed|timed? ?out/i.test(m)) return t("Koneksi internet putus. Coba lagi.");
+  if (/jwt|session|not signed in|refresh token/i.test(m)) return t("Sesi kamu habis. Muat ulang halaman lalu masuk lagi.");
+  if (/security purposes|rate limit|after \d+ seconds/i.test(m)) return t("Tunggu sebentar sebelum minta kode lagi.");
+  if (/otp|has expired|invalid.*(code|token)/i.test(m)) return t("Kode salah atau sudah kedaluwarsa. Minta kode baru.");
+  if (/row-level security|permission denied/i.test(m)) return t("Kamu tidak punya akses untuk ini.");
+  if (/too large|exceeded the maximum/i.test(m)) return t("File terlalu besar.");
+  if (/\b(the|is|not|failed|error|invalid|unable|cannot|could|unknown|denied)\b/i.test(m)) return t("Ada kendala di server. Coba lagi sebentar lagi.");
+  return m || t("Ada kendala. Coba lagi.");
+}
 export function Status({ s, pulse }) {
   const [fg, bg] = ST[s] || ST.Skipped;
   return (
@@ -345,7 +362,7 @@ const MON_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "
 const MONFULL_ID = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 const DOW_ID = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
 const ymd = (y, m, d) => `${y}-${pad2(m + 1)}-${pad2(d)}`;
-const fmtDateID = (s) => { if (!s) return ""; const [y, m, d] = s.split("-").map(Number); return `${d} ${t(MON_ID[m - 1])} ${y}`; };
+export const fmtDateID = (s) => { if (!s) return ""; const [y, m, d] = s.split("-").map(Number); const dow = DOW_ID[(new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7]; return `${t(dow)}, ${d} ${t(MON_ID[m - 1])} ${y}`; };
 const todayID = () => { const d = new Date(Date.now() + 7 * 3600 * 1000); return ymd(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); };
 
 export function DateField({ value, onChange, min, style }) {
@@ -700,7 +717,7 @@ export function Modal({ open, onClose, children, width = 460 }) {
     document.body
   );
 }
-export function ConfirmDialog({ open, onClose, onConfirm, title, body, consequence, confirmLabel = "Delete", danger = true }) {
+export function ConfirmDialog({ open, onClose, onConfirm, title, body, consequence, confirmLabel = "Lanjutkan", danger = false }) {
   return (
     <Modal open={open} onClose={onClose} width={440}>
       <div style={{ padding: 26 }}>

@@ -4,7 +4,7 @@ import { Icons } from "../icons";
 import { useApp } from "../store";
 import { Topbar } from "../shell";
 import { uploadPoolImage, uploadReelVideo, createScheduledPost, loadScheduledPost, updateScheduledPost, deleteScheduledPost, loadContentPlan, linkPlanToOneoff, updateChannelPersona } from "../dataLayer";
-import { BRANDS, BrandAvatar, Panel, Button, Field, Textarea, TimeField, DateField, MultiDateCalendar, Checkbox, MediaThumb, SectionTitle, Spinner, Select, Status, Segmented, Slider, PlatIcon } from "../ui";
+import { BRANDS, BrandAvatar, Panel, Button, Field, Textarea, TimeField, DateField, MultiDateCalendar, Checkbox, MediaThumb, SectionTitle, Spinner, Select, Status, Segmented, Slider, PlatIcon, humanError, fmtDateID } from "../ui";
 import { Lightbox } from "../lightbox";
 import { t } from "../i18n";
 const { useState: uCo, useRef, useEffect } = React;
@@ -217,7 +217,13 @@ export function ComposerView() {
   const [dates, setDates] = uCo([app.params.date || todayWib()]);
   const date = dates[0] || todayWib();
   const setDate = (v) => setDates([v]);
-  const [time, setTime] = uCo("09:00");
+  // Default to 09.00, unless that has already passed today: then the next full hour,
+  // so a quick "Jadwalkan" never silently means "terbit sekarang".
+  const [time, setTime] = uCo(() => {
+    if ((app.params.date || todayWib()) !== todayWib()) return "09:00";
+    const h = new Date(Date.now() + 7 * 3600e3).getUTCHours() + 1;
+    return h <= 9 ? "09:00" : h > 23 ? "23:00" : `${String(h).padStart(2, "0")}:00`;
+  });
   const [uploading, setUploading] = uCo(false);
   const [saving, setSaving] = uCo(false);
   const [loading, setLoading] = uCo(!!postId || !!planId);
@@ -348,7 +354,9 @@ export function ComposerView() {
   const hasBody = isTh ? (media.length > 0 || !!caption.trim()) : media.length > 0;
   const isManual = isStory && manual;
   const tgOk = !!app.settings?.telegram?.connected;
-  const valid = hasBody && dates.length > 0 && !overCap && (!isFeed || caption.trim()) && tkValid && (!isManual || tgOk);
+  // A time that has already passed would publish within a minute, not "at" that time.
+  const pastTime = dates.some((d) => new Date(`${d}T${time}:00+07:00`).getTime() < Date.now() + 60e3);
+  const valid = hasBody && dates.length > 0 && !overCap && (!isFeed || caption.trim()) && tkValid && (!isManual || tgOk) && !pastTime;
   // Postingan yang sudah terbit tidak bisa dijadwalkan ulang (cegah terbit dua kali).
   const locked = !!postId && ["published", "publishing"].includes(origStatus);
 
@@ -380,7 +388,7 @@ export function ComposerView() {
         const meta = await readVideoMeta(file);
         if (meta.unread) app.toast(t("Video diunggah, tapi pratinjau mungkin tak tampil di perangkat ini"), "info");
         const vr = meta.width / meta.height;
-        if (!meta.unread && Math.abs(vr - 9 / 16) > 0.06) app.toast(isTikVid ? t("Video bukan 9:16 — TikTok mungkin menyesuaikan") : t("Video bukan 9:16 — Instagram akan menyesuaikan (tambah bilah hitam)"), "info");
+        if (!meta.unread && Math.abs(vr - 9 / 16) > 0.06) app.toast(isTikVid ? t("Video bukan 9:16. TikTok mungkin menyesuaikan") : t("Video bukan 9:16. Instagram akan menyesuaikan (tambah bilah hitam)"), "info");
         if (isTikVid && meta.duration && meta.duration < 3) { app.toast(t("Video TikTok minimal 3 detik"), "error"); continue; }
         const maxSec = isTikVid ? (tkInfo?.maxVideoSec || 600) : 900;
         if (meta.duration && meta.duration > maxSec) { app.toast(isTikVid ? t("Video TikTok maksimal {0} menit", [Math.floor(maxSec / 60)]) : t("Reels maksimal 15 menit"), "error"); continue; }
@@ -392,7 +400,7 @@ export function ComposerView() {
           setVidDur(meta.duration || 0); setCoverMode("auto"); setCoverMs(0); setCoverImg(null);
           app.toast(t("Video diunggah ✓"), "success");
         }
-        catch (err) { app.toast(t("Gagal unggah: {0}", [err.message || err]), "error"); }
+        catch (err) { app.toast(t("Gagal unggah: {0}", [humanError(err)]), "error"); }
         finally { setUploading(false); }
         continue;
       }
@@ -401,11 +409,11 @@ export function ComposerView() {
         if (file.size > MAX_VIDEO_MB * 1024 * 1024) { app.toast(t("Video maksimal {0} MB", [MAX_VIDEO_MB]), "error"); continue; }
         const meta = await readVideoMeta(file);
         if (meta.unread) app.toast(t("Video diunggah, tapi pratinjau mungkin tak tampil di perangkat ini"), "info");
-        else if (Math.abs(meta.width / meta.height - 9 / 16) > 0.06) app.toast(t("Video bukan 9:16 — Instagram akan menyesuaikan"), "info");
+        else if (Math.abs(meta.width / meta.height - 9 / 16) > 0.06) app.toast(t("Video bukan 9:16. Instagram akan menyesuaikan"), "info");
         if (meta.duration && meta.duration > 60) { app.toast(t("Story video maksimal 60 detik (batas Instagram)"), "error"); continue; }
         setUploading(true);
         try { const row = await uploadReelVideo(file, channel.id, meta); setMedia([row]); app.toast(t("Video diunggah ✓"), "success"); }
-        catch (err) { app.toast(t("Gagal unggah: {0}", [err.message || err]), "error"); }
+        catch (err) { app.toast(t("Gagal unggah: {0}", [humanError(err)]), "error"); }
         finally { setUploading(false); }
         continue;
       }
@@ -423,7 +431,7 @@ export function ComposerView() {
           if (rep == null) count++;
           rep = null;
           app.toast(t("Video diunggah ✓"), "success");
-        } catch (err) { app.toast(t("Gagal unggah: {0}", [err.message || err]), "error"); }
+        } catch (err) { app.toast(t("Gagal unggah: {0}", [humanError(err)]), "error"); }
         finally { setUploading(false); }
         continue;
       }
@@ -453,7 +461,7 @@ export function ComposerView() {
         if (rep == null) count++;
         rep = null;
         app.toast(t("Gambar diunggah ✓"), "success");
-      } catch (err) { app.toast(t("Gagal unggah: {0}", [err.message || err]), "error"); }
+      } catch (err) { app.toast(t("Gagal unggah: {0}", [humanError(err)]), "error"); }
       finally { setUploading(false); }
     }
   }
@@ -471,7 +479,7 @@ export function ComposerView() {
       const row = await uploadPoolImage(p.file, channel.id, { width: p.width, height: p.height });
       setCoverImg(row);
       app.toast(p.cropped ? t("Sampul dipotong otomatis ke 9:16 ✓") : t("Sampul diunggah ✓"), "success");
-    } catch (err) { app.toast(t("Gagal unggah sampul: {0}", [err.message || err]), "error"); }
+    } catch (err) { app.toast(t("Gagal unggah sampul: {0}", [humanError(err)]), "error"); }
     finally { setCoverBusy(false); }
   }
 
@@ -479,10 +487,13 @@ export function ComposerView() {
   const scheduledISOs = () => dates.map((d) => new Date(`${d}T${time}:00+07:00`).toISOString());
 
   async function save(status) {
-    if (!valid) {
-      app.toast(isManual && !tgOk && hasBody ? t("Sambungkan Telegram dulu untuk posting manual.")
+    // A draft only needs something in it; the schedule checks apply when scheduling.
+    if (status === "draft" ? !hasBody : !valid) {
+      app.toast(pastTime && hasBody ? t("Jam {0} WIB sudah lewat. Pilih jam yang belum lewat.", [time.replace(":", ".")])
+        : isManual && !tgOk && hasBody ? t("Sambungkan Telegram dulu untuk posting manual.")
         : !dates.length ? t("Pilih minimal satu tanggal.")
         : overCap ? t("Tulisan kepanjangan, maksimal {0} karakter", [capLimit])
+        : !tkValid && hasBody ? t("Lengkapi pilihan TikTok di bawah dulu.")
         : isTh ? t("Isi tulisan atau media dulu")
         : isFeed ? t("Lengkapi media & caption dulu") : t("Lengkapi media dulu"), "error");
       return;
@@ -514,10 +525,10 @@ export function ComposerView() {
       const linked = planId && !postId && status === "scheduled";
       if (linked) await linkPlanToOneoff(planId, newPostId);
       await app.reload();
-      app.toast(linked ? t("Konten terhubung & dijadwalkan otomatis ✓") : postId ? t("Perubahan disimpan") : (status === "scheduled" ? (dates.length > 1 ? t("Dijadwalkan di {0} tanggal, jam {1} WIB", [dates.length, time]) : t("Postingan dijadwalkan {0} {1} WIB", [date, time])) : t("Disimpan sebagai draf")), "success");
-      app.go(linked ? "contentEditor" : "calendar", linked ? { id: planId } : {});
+      app.toast(linked ? t("Konten terhubung & dijadwalkan otomatis ✓") : postId ? t("Perubahan disimpan") : (status === "scheduled" ? (dates.length > 1 ? t("Dijadwalkan di {0} tanggal, jam {1} WIB", [dates.length, time]) : t("Postingan dijadwalkan {0} {1} WIB", [fmtDateID(date), time.replace(":", ".")])) : t("Disimpan sebagai draf")), "success");
+      app.go(linked ? "contentEditor" : "calendar", linked ? { id: planId } : { ym: date.slice(0, 7) });
     } catch (e) {
-      app.toast(t("Gagal menyimpan: {0}", [e.message || e]), "error");
+      app.toast(t("Gagal menyimpan: {0}", [humanError(e)]), "error");
     } finally { setSaving(false); }
   }
 
@@ -541,7 +552,7 @@ export function ComposerView() {
           await app.reload();
           app.toast(many ? t("{0} tanggal dihapus", [dates.length]) : t("Postingan dihapus"), "success");
           app.go("calendar");
-        } catch (e) { app.toast(t("Gagal menghapus: {0}", [e.message || e]), "error"); }
+        } catch (e) { app.toast(t("Gagal menghapus: {0}", [humanError(e)]), "error"); }
       },
     });
   }
@@ -585,7 +596,7 @@ export function ComposerView() {
           <Button variant="ghost" icon={<Icons.chevLeft size={17} />} onClick={() => app.go("calendar")}>{t("Kembali")}</Button>
           {postId && <Button variant="danger" icon={<Icons.trash size={15} />} disabled={saving} onClick={remove}>{t("Hapus")}</Button>}
           <Button variant="secondary" icon={saving ? <Spinner size={15} /> : <Icons.layers size={16} />} disabled={saving || !hasBody || locked} onClick={() => save("draft")}>{t("Simpan draf")}</Button>
-          <Button variant="primary" icon={saving ? <Spinner size={15} color="#fff" /> : <Icons.calendar size={16} />} disabled={!valid || saving || locked} onClick={() => save("scheduled")}>{postId ? t("Simpan & jadwalkan") : dates.length > 1 ? t("Jadwalkan {0} tanggal", [dates.length]) : t("Jadwalkan")}</Button>
+          <Button variant="primary" icon={saving ? <Spinner size={15} color="#fff" /> : <Icons.calendar size={16} />} disabled={saving || locked} onClick={() => save("scheduled")}>{postId ? t("Simpan & jadwalkan") : dates.length > 1 ? t("Jadwalkan {0} tanggal", [dates.length]) : t("Jadwalkan")}</Button>
         </div>} />
 
       {locked && <div style={{ display: "flex", gap: 9, marginBottom: 16, background: "var(--green-100)", borderRadius: 12, padding: "11px 14px" }}>
@@ -595,7 +606,7 @@ export function ComposerView() {
 
       {planId && !postId && <div style={{ display: "flex", gap: 9, marginBottom: 16, background: "var(--st-publishing-bg)", borderRadius: 12, padding: "11px 14px" }}>
         <Icons.sparkle size={16} style={{ color: "var(--st-publishing)", flex: "0 0 auto", marginTop: 1 }} />
-        <span style={{ fontFamily: FCo, fontSize: 12.5, color: "var(--ink-600)", lineHeight: 1.45 }}>{t("Membuat postingan untuk konten yang kamu rencanakan. Setelah")} <b>{t("Jadwalkan")}</b>{t(", konten itu terhubung otomatis — status & link terisi sendiri saat terbit.")}</span>
+        <span style={{ fontFamily: FCo, fontSize: 12.5, color: "var(--ink-600)", lineHeight: 1.45 }}>{t("Membuat postingan untuk konten yang kamu rencanakan. Setelah")} <b>{t("Jadwalkan")}</b>{t(", konten itu terhubung otomatis. Status & link terisi sendiri saat terbit.")}</span>
       </div>}
 
       <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "minmax(0,1fr)" : "minmax(0,1fr) 320px", gap: 18, alignItems: "start" }}>
@@ -825,7 +836,7 @@ export function ComposerView() {
                     <span style={{ fontFamily: FCo, fontWeight: 600, fontSize: 13, color: "var(--ink-900)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{o.title}</span>
                     <span style={{ fontFamily: FCo, fontSize: 9.5, fontWeight: 600, color: b.accent, background: b.soft, padding: "1px 7px", borderRadius: 999, flex: "0 0 auto" }}>{o.type} {o.seriesCount > 1 ? t("· {0} tanggal", [o.seriesCount]) : t("· sekali")}</span>
                   </div>
-                  <div style={{ fontFamily: FCo, fontSize: 11.5, color: "var(--ink-400)", marginTop: 2 }}>{pad(o.day)}/{o.ym.slice(5)} · {o.time} WIB</div>
+                  <div style={{ fontFamily: FCo, fontSize: 11.5, color: "var(--ink-400)", marginTop: 2 }}>{fmtDateID(`${o.ym}-${pad(o.day)}`)} · {o.time} WIB</div>
                 </div>
                 <Status s={o.status} />
                 <Icons.chevRight size={16} style={{ color: "var(--ink-300)", flex: "0 0 auto" }} />
@@ -1001,7 +1012,7 @@ function CaptionAI({ accent, soft, caption, onApply, token, toast, channelDbId, 
       if (!j.ok) { toast(j.error || t("Gagal membuat caption"), "error"); return; }
       setResult(j.caption);
     } catch (e) {
-      toast(t("Gagal membuat caption: {0}", [e.message || e]), "error");
+      toast(t("Gagal membuat caption: {0}", [humanError(e)]), "error");
     } finally { setBusy(false); }
   }
 
@@ -1015,7 +1026,7 @@ function CaptionAI({ accent, soft, caption, onApply, token, toast, channelDbId, 
       toast(clean ? t("Karakter akun disimpan ✓") : t("Karakter akun dikosongkan"), "success");
       setEditOpen(false);
     } catch (e) {
-      toast(t("Gagal menyimpan karakter: {0}", [e.message || e]), "error");
+      toast(t("Gagal menyimpan karakter: {0}", [humanError(e)]), "error");
     } finally { setSavingP(false); }
   }
 
@@ -1023,7 +1034,7 @@ function CaptionAI({ accent, soft, caption, onApply, token, toast, channelDbId, 
     return (
       <button onClick={() => setOpen(true)} style={{ display: "inline-flex", alignItems: "center", gap: 7, marginTop: 12, padding: "8px 13px", borderRadius: 11, cursor: "pointer",
         border: `1px solid ${accent}`, background: soft, color: accent, fontFamily: FCo, fontSize: 12.5, fontWeight: 600 }}>
-        <Icons.sparkle size={15} /> {forThreads ? t("Bantuan AI — buat atau ubah dari caption Instagram") : t("Bantuan AI — buat atau perbaiki caption")}
+        <Icons.sparkle size={15} /> {forThreads ? t("Bantuan AI · buat atau ubah dari caption Instagram") : t("Bantuan AI · buat atau perbaiki caption")}
       </button>
     );
   }
@@ -1152,7 +1163,7 @@ function TikTokOptions({ tk, setTkField, info, audited, valid }) {
       <Field label={t("Siapa yang bisa lihat")}>
         <Select value={audited ? tk.privacy : "SELF_ONLY"} onChange={(v) => setTkField("privacy", v)} options={privOptions} />
       </Field>
-      {!audited && <div style={note}>{t("Akun belum lolos audit TikTok — semua video terbit")} <b>{t("privat (Hanya saya)")}</b> {t("dan akun TikTok harus disetel")} <b>{t("Private")}</b>{t(". Opsi Publik/Teman terbuka setelah audit.")}</div>}
+      {!audited && <div style={note}>{t("Akun belum lolos audit TikTok, jadi semua video terbit")} <b>{t("privat (Hanya saya)")}</b> {t("dan akun TikTok harus disetel")} <b>{t("Private")}</b>{t(". Opsi Publik/Teman terbuka setelah audit.")}</div>}
 
       <div style={subLabel}>{t("Izinkan interaksi")}</div>
       <Check label={t("Komentar")} checked={tk.allowComment && !info?.commentDisabled} disabled={loading || info?.commentDisabled} onChange={(v) => setTkField("allowComment", v)} hint={info?.commentDisabled ? t("Dimatikan di setelan akun TikTok") : undefined} />
@@ -1163,7 +1174,7 @@ function TikTokOptions({ tk, setTkField, info, audited, valid }) {
         <Check label={t("Konten ini mempromosikan barang atau jasa")} checked={tk.commercial} onChange={(v) => { setTkField("commercial", v); if (!v) { setTkField("yourBrand", false); setTkField("branded", false); } }} />
         {tk.commercial && <div style={{ paddingLeft: 26 }}>
           <Check label={t("Konten merek saya sendiri")} hint={t("Mempromosikan bisnis/merek Anda sendiri.")} checked={tk.yourBrand} onChange={(v) => setTkField("yourBrand", v)} />
-          <Check label={t("Konten bermerek (kerja sama berbayar)")} hint={audited ? t("Tidak bisa privat — butuh privasi Publik.") : t("Butuh akun lolos audit + privasi Publik.")} checked={tk.branded} disabled={!audited} onChange={(v) => setTkField("branded", v)} />
+          <Check label={t("Konten bermerek (kerja sama berbayar)")} hint={audited ? t("Tidak bisa privat. Butuh privasi Publik.") : t("Butuh akun lolos audit + privasi Publik.")} checked={tk.branded} disabled={!audited} onChange={(v) => setTkField("branded", v)} />
           {(tk.yourBrand || tk.branded) && <div style={{ ...note, color: "var(--ink-700)" }}>{tk.branded ? t("Postingan akan diberi label “Kemitraan berbayar”.") : t("Postingan akan diberi label “Konten promosi”.")}</div>}
         </div>}
       </div>

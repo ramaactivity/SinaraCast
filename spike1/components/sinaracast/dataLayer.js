@@ -4,6 +4,7 @@
 // server/worker-only (schema §7).
 import { supabase } from "./supabaseClient";
 import { t } from "./i18n";
+import { humanReason } from "../../lib/humanReason.js";
 
 const STATUS = { connected: "Connected", expiring: "Expiring", needs_reconnect: "Needs reconnect" };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
@@ -311,7 +312,9 @@ export async function loadAll() {
     rule: r.rule_id
       ? (ruleNameById[r.rule_id] || t("(jadwal dihapus)"))
       : (schedById[r.scheduled_post_id] ? oneoffLabel(schedById[r.scheduled_post_id]) : t("Postingan sekali")),
-    status: RUN_STATUS[r.status] || r.status,
+    // A slot the engine missed is stored as 'skipped' (so its claim key blocks a late
+    // double post), but to the owner it is a problem, not a choice: show it apart.
+    status: r.status === "skipped" && /^Jadwal terlewat/.test(r.fail_reason || "") ? "Missed" : (RUN_STATUS[r.status] || r.status),
     trigger: r.trigger,
     sched: fmtDateTimeWib(r.scheduled_at),
     actual: r.published_at ? fmtDateTimeWib(r.published_at) : "—",
@@ -319,7 +322,7 @@ export async function loadAll() {
     img: 0,
     thumbUrl: r.image_id && pathById[r.image_id] ? pubUrl(pathById[r.image_id]) : null,
     pool: POOL_LABEL[r.pool_role] || "Pool",
-    fail: r.fail_reason || (r.status === "failed" ? t("Gagal menerbitkan") : null),
+    fail: humanReason(r.fail_reason) || (r.status === "failed" ? t("Gagal menerbitkan") : null),
     link: r.permalink ? r.permalink.replace(/^https?:\/\//, "") : null,
     attempts: attemptsByRun[r.id] || [{ t: fmtTimeWib(r.created_at), o: t("Menunggu…") }],
     // content kind + auto-pulled IG metrics (Ringkasan "Performa per konten")
@@ -375,7 +378,7 @@ export async function loadAll() {
 
   const settings = {
     pauseAll: settingsRaw?.pause_all ?? false,
-    resumeDate: settingsRaw?.resume_date ? fmtDate(settingsRaw.resume_date) : "",
+    resumeDate: settingsRaw?.resume_date ? String(settingsRaw.resume_date).slice(0, 10) : "", // DateField wants YYYY-MM-DD
     timezone: "Asia/Jakarta (WIB, UTC+7)",
     defaultGrace: settingsRaw?.default_grace ?? 30,
     telegram: { connected: settingsRaw?.telegram_connected ?? false, handle: settingsRaw?.telegram_handle || "" },
@@ -1114,6 +1117,7 @@ export async function saveSettingsFields(patch) {
   if (patch.dailyPing != null) row.daily_ping = patch.dailyPing;
   if (patch.failAlerts != null) row.fail_alerts = patch.failAlerts;
   if (patch.specialReminders != null) row.special_reminders = patch.specialReminders;
+  if (patch.resumeDate !== undefined) row.resume_date = patch.resumeDate || null;
   if (patch.telegram) {
     row.telegram_connected = !!patch.telegram.connected;
     row.telegram_handle = patch.telegram.handle || null;

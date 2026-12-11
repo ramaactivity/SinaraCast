@@ -6,6 +6,8 @@ import { Topbar } from "../shell";
 import { Panel, Button, Toggle, Field, Input, Progress, SectionTitle, Avatar, DateField, Slider, LangSwitch } from "../ui";
 import { THEMES } from "../theme";
 import { t } from "../i18n";
+
+const todayWibStr = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 const FSe = "var(--font)";
 
 // Theme picker — custom swatch cards (no native radio). Only colors change;
@@ -14,7 +16,7 @@ function ThemePicker() {
   const app = useApp();
   return (
     <Panel>
-      <SectionTitle sub={t("Pilih warna favoritmu — cuma warnanya yang berubah, tata letaknya tetap")}>{t("Tampilan")}</SectionTitle>
+      <SectionTitle sub={t("Pilih warna favoritmu. Cuma warnanya yang berubah, tata letaknya tetap")}>{t("Tampilan")}</SectionTitle>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 12, marginTop: 4 }}>
         {THEMES.map((th) => {
           const active = app.theme === th.id;
@@ -85,7 +87,7 @@ export function SettingsView() {
             {s.pauseAll && (
               <div style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid rgba(149,121,196,.25)" }}>
                 <Field label={t("Lanjut otomatis pada tanggal (boleh dikosongkan)")}>
-                  <DateField value={s.resumeDate} onChange={v => set({ resumeDate: v })} />
+                  <DateField value={s.resumeDate} min={todayWibStr()} onChange={v => app.saveSettings({ resumeDate: v }, { toast: true })} />
                 </Field>
               </div>
             )}
@@ -106,9 +108,6 @@ export function SettingsView() {
               <Row title={t("Pemberitahuan kalau gagal")} body={t("Saat ada postingan gagal terbit, token bermasalah, atau jadwal terlewat. Selalu aktif.")}>
                 <span style={{ fontFamily: FSe, fontSize: 12, fontWeight: 600, color: "var(--ink-400)" }}>{t("Selalu aktif")}</span>
               </Row>
-              <Row title={t("Laporan harian")} body={t("Tiap hari dikabari di Telegram kalau semua postingan berhasil terbit.")}>
-                <Toggle on={s.dailyPing} onChange={v => app.saveSettings({ dailyPing: v })} />
-              </Row>
             </div>
           </Panel>
 
@@ -119,7 +118,7 @@ export function SettingsView() {
               <Row title={t("Zona waktu")} body={t("Semua jadwal dibuat & ditampilkan dalam WIB.")}>
                 <span style={{ fontFamily: FSe, fontSize: 12.5, fontWeight: 500, color: "var(--ink-700)" }}>{t("WIB (UTC+7)")}</span>
               </Row>
-              <Row title={t("Toleransi telat — {0} menit", [s.defaultGrace])} body={t("Berapa lama postingan masih boleh telat sebelum dianggap terlewat.")}>
+              <Row title={t("Toleransi telat {0} menit", [s.defaultGrace])} body={t("Berapa lama postingan masih boleh telat sebelum dianggap terlewat.")}>
                 <Slider min={10} max={60} step={5} value={s.defaultGrace}
                   onChange={v => set({ defaultGrace: v })}
                   onCommit={v => app.saveSettings({ defaultGrace: v })}
@@ -161,7 +160,7 @@ export function SettingsView() {
           <Panel>
             <SectionTitle sub={t("Ekspor & hapus")}>{t("Data")}</SectionTitle>
             <div style={{ marginTop: -4 }}>
-              <Row title={t("Unduh data saya")} body={t("Simpan semua akun, jadwal, riwayat, dan pengaturan jadi satu file (JSON).")}>
+              <Row title={t("Unduh data saya")} body={t("Simpan semua akun, jadwal, riwayat, dan pengaturan jadi satu file cadangan.")}>
                 <Button size="sm" variant="secondary" icon={<Icons.upload size={15} style={{ transform: "rotate(180deg)" }} />} onClick={() => app.exportData()}>{t("Unduh")}</Button>
               </Row>
               <div style={{ display: "flex", alignItems: "center", gap: 16, padding: "16px 0" }}>
@@ -169,7 +168,7 @@ export function SettingsView() {
                   <div style={{ fontFamily: FSe, fontWeight: 500, fontSize: 13.5, color: "var(--danger)" }}>{t("Hapus semua data")}</div>
                   <div style={{ fontFamily: FSe, fontSize: 12, color: "var(--ink-400)", marginTop: 2 }}>{t("Menghapus semua akun, jadwal, dan gambar secara permanen.")}</div>
                 </div>
-                <Button size="sm" variant="danger" icon={<Icons.trash size={15} />} onClick={() => app.confirm({ title: t("Hapus SEMUA data?"), confirmLabel: t("Hapus semua"),
+                <Button size="sm" variant="danger" icon={<Icons.trash size={15} />} onClick={() => app.confirm({ title: t("Hapus SEMUA data?"), confirmLabel: t("Hapus semua"), danger: true,
                   body: t("Tindakan ini permanen dan tidak bisa dibatalkan."),
                   consequence: t("Semua akun, jadwal, gambar, dan riwayat akan hilang selamanya. Kamu harus menyiapkan semuanya dari awal lagi."),
                   onConfirm: () => app.deleteEverything() })}>{t("Hapus semua")}</Button>
@@ -243,13 +242,12 @@ export function ProfileView() {
             <div><div style={{ fontFamily: FSe, fontWeight: 600, fontSize: 20, color: "var(--ink-900)" }}>{p.name}</div>
               <div style={{ fontFamily: FSe, fontSize: 13, color: "var(--ink-400)" }}>{p.email}</div></div>
           </div>
-          <Field label={t("Nama")} style={{ marginTop: 14 }}><Input defaultValue={p.name} /></Field>
+          <Field label={t("Nama")} style={{ marginTop: 14 }}><Input defaultValue={p.name} readOnly /></Field>
           <Field label="Email" style={{ marginTop: 14 }}><Input defaultValue={p.email} icon={<Icons.mail size={17} />} readOnly /></Field>
           <Row title={t("Cara masuk")} body={t("Tanpa kata sandi. Kode masuk dikirim ke email kamu.")}>
             <span style={{ fontFamily: FSe, fontSize: 12.5, fontWeight: 500, color: "var(--ink-700)" }}>{p.method}</span>
           </Row>
           <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
-            <Button variant="primary" icon={<Icons.check size={16} />} onClick={() => app.toast(t("Profil disimpan"), "success")}>{t("Simpan")}</Button>
             <Button variant="secondary" icon={<Icons.logout size={16} />} onClick={() => app.confirm({ title: t("Keluar?"), confirmLabel: t("Keluar"), body: t("Kamu bisa masuk lagi lewat email."), onConfirm: () => app.signOut() })}>{t("Keluar")}</Button>
           </div>
         </Panel>

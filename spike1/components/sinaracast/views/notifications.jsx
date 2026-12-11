@@ -57,7 +57,7 @@ export function NotificationsView() {
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6, fontFamily: FN, fontSize: 11, color: "var(--ink-400)" }}>
                     {b && <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><BrandAvatar brand={b} size={14} />{b.name}</span>}
                     <span>·</span><span>{n.time}</span>
-                    {n.runId && <span style={{ color: "var(--primary-500)", fontWeight: 500, display: "inline-flex", alignItems: "center", gap: 3 }}>{t("· Lihat run")} <Icons.chevRight size={12} /></span>}
+                    {n.runId && <span style={{ color: "var(--primary-500)", fontWeight: 500, display: "inline-flex", alignItems: "center", gap: 3 }}>{t("· Lihat di Riwayat")} <Icons.chevRight size={12} /></span>}
                   </div>
                 </div>
               </div>

@@ -28,16 +28,16 @@ const FORMAT_OPTS = [
   { value: "single_image", label: "Gambar tunggal" }, { value: "thread", label: "Thread" },
 ];
 const GOAL_OPTS = [
-  { value: "awareness", label: "Awareness" }, { value: "engagement", label: "Engagement" },
-  { value: "conversion", label: "Konversi" }, { value: "traffic", label: "Traffic" },
+  { value: "awareness", label: "Dikenal orang" }, { value: "engagement", label: "Interaksi" },
+  { value: "conversion", label: "Konversi" }, { value: "traffic", label: "Kunjungan" },
   { value: "retention", label: "Retensi" }, { value: "other", label: "Lainnya" },
 ];
 // Lean default flow + opt-in extra stages (FR-44).
 const LEAN = ["idea", "ready", "posted"];
-const LEAN_OPTS = [{ value: "idea", label: "Ide" }, { value: "ready", label: "Siap" }, { value: "posted", label: "Posted" }];
+const LEAN_OPTS = [{ value: "idea", label: "Ide" }, { value: "ready", label: "Siap" }, { value: "posted", label: "Terposting" }];
 const ALL_STATUS_OPTS = [
-  { value: "idea", label: "Ide" }, { value: "draft", label: "Draf" }, { value: "review", label: "Review" },
-  { value: "approved", label: "Disetujui" }, { value: "revision", label: "Revisi" }, { value: "ready", label: "Siap" }, { value: "posted", label: "Posted" },
+  { value: "idea", label: "Ide" }, { value: "draft", label: "Draf" }, { value: "review", label: "Ditinjau" },
+  { value: "approved", label: "Disetujui" }, { value: "revision", label: "Revisi" }, { value: "ready", label: "Siap" }, { value: "posted", label: "Terposting" },
 ];
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -212,7 +212,7 @@ export function ContentEditorView() {
       title: t("Putuskan dari publikasi otomatis?"), danger: false, confirmLabel: t("Putuskan"),
       body: t("Konten kembali dilacak manual. Postingan terjadwal yang sudah dibuat tidak ikut dibatalkan."),
       onConfirm: async () => {
-        try { await unlinkPlan(planId); await app.reload(); app.toast(t("Tautan dilepas — kembali manual"), "info"); app.go("contentEditor", { id: planId }); }
+        try { await unlinkPlan(planId); await app.reload(); app.toast(t("Tautan dilepas, kembali dilacak manual"), "info"); app.go("contentEditor", { id: planId }); }
         catch (e) { app.toast(t("Gagal: {0}", [e.message || e]), "error"); }
       },
     });
@@ -236,7 +236,7 @@ export function ContentEditorView() {
 
   return (
     <div>
-      <Topbar title={planId ? t("Edit Konten") : t("Konten Baru")}
+      <Topbar title={planId ? t("Ubah Konten") : t("Konten Baru")}
         sub={<span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}><BrandAvatar brand={brandAvatar} size={18} /> {brandObj.name} · {t(plat.label)}{account ? ` · ${account.handle}` : ""}</span>}
         right={<div style={{ display: "flex", gap: 10 }}>
           <Button variant="ghost" icon={<Icons.chevLeft size={17} />} onClick={() => app.go("planner")}>{t("Kembali")}</Button>
@@ -250,7 +250,7 @@ export function ContentEditorView() {
           <Panel>
             <SectionTitle sub={t("Akun, platform, dan jadwal tayang")}>{t("Utama")}</SectionTitle>
             <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "1fr" : "1fr 1fr", gap: 14 }}>
-              <Field label={t("Brand")} hint={account ? t("Akun: {0}", [account.handle]) : t("Plan-only (belum ada akun untuk platform ini)")}>
+              <Field label={t("Brand")} hint={account ? t("Akun: {0}", [account.handle]) : t("Hanya rencana (belum ada akun untuk platform ini)")}>
                 <Select value={brandId} onChange={setBrandId} options={app.brands.map((br) => ({ value: br.id, label: br.name }))} />
               </Field>
               <Field label={t("Platform")}>
@@ -259,22 +259,22 @@ export function ContentEditorView() {
               <Field label={t("Tanggal tayang")}><DateField value={date} onChange={setDate} /></Field>
               <Field label={t("Jam (opsional, WIB)")}><TimeField value={time || "09:00"} onChange={setTime} /></Field>
             </div>
-            <Field label={t("Judul / headline")} style={{ marginTop: 14 }}>
+            <Field label={t("Judul")} style={{ marginTop: 14 }}>
               <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("mis. Promo kopi akhir pekan")} />
             </Field>
             {canAuto
               ? <div style={{ display: "flex", gap: 9, marginTop: 14, background: "var(--st-publishing-bg)", borderRadius: 11, padding: "10px 12px" }}>
                   <Icons.sparkle size={15} style={{ color: "var(--st-publishing)", flex: "0 0 auto", marginTop: 1 }} />
-                  <span style={{ fontFamily: FCE, fontSize: 11.5, color: "var(--ink-600)", lineHeight: 1.45 }}>{t("Instagram (")}{igAccount.handle}{t(") bisa dijadwalkan otomatis lewat SinaraCast — status & link terisi sendiri saat terbit. Atur di panel")} <b>{t("Otomatis")}</b>.</span>
+                  <span style={{ fontFamily: FCE, fontSize: 11.5, color: "var(--ink-600)", lineHeight: 1.45 }}>{t("Instagram (")}{igAccount.handle}{t(") bisa dijadwalkan otomatis lewat SinaraCast. Status & link terisi sendiri saat terbit. Atur di panel")} <b>{t("Otomatis")}</b>.</span>
                 </div>
               : plat.auto
                 ? <div style={{ display: "flex", gap: 9, marginTop: 14, background: "rgba(140,144,158,.09)", borderRadius: 11, padding: "10px 12px" }}>
                     <Icons.info size={15} style={{ color: "var(--ink-400)", flex: "0 0 auto", marginTop: 1 }} />
-                    <span style={{ fontFamily: FCE, fontSize: 11.5, color: "var(--ink-600)", lineHeight: 1.45 }}>{t("Brand ini belum punya akun Instagram terhubung.")} <b onClick={() => app.go("connections")} style={{ color: "var(--primary-500)", cursor: "pointer" }}>{t("Hubungkan akun IG")}</b> {t("untuk auto-publish; sementara ini rencanakan & lacak manual.")}</span>
+                    <span style={{ fontFamily: FCE, fontSize: 11.5, color: "var(--ink-600)", lineHeight: 1.45 }}>{t("Brand ini belum punya akun Instagram terhubung.")} <b onClick={() => app.go("connections")} style={{ color: "var(--primary-500)", cursor: "pointer" }}>{t("Hubungkan akun IG")}</b> {t("supaya bisa terbit otomatis. Sementara ini, rencanakan & lacak manual.")}</span>
                   </div>
                 : <div style={{ display: "flex", gap: 9, marginTop: 14, background: "rgba(140,144,158,.09)", borderRadius: 11, padding: "10px 12px" }}>
                     <Icons.info size={15} style={{ color: "var(--ink-400)", flex: "0 0 auto", marginTop: 1 }} />
-                    <span style={{ fontFamily: FCE, fontSize: 11.5, color: "var(--ink-600)", lineHeight: 1.45 }}><b>{t("Auto-publish: Segera hadir")}</b> {t("untuk")} {t(plat.label)}{t(". Untuk sekarang, rencanakan & lacak manual (tandai Posted + tempel link sendiri).")}</span>
+                    <span style={{ fontFamily: FCE, fontSize: 11.5, color: "var(--ink-600)", lineHeight: 1.45 }}><b>{t("Terbit otomatis: segera hadir")}</b> {t("untuk")} {t(plat.label)}{t(". Untuk sekarang, rencanakan & lacak manual (tandai Terposting + tempel link sendiri).")}</span>
                   </div>}
           </Panel>
 
@@ -282,9 +282,9 @@ export function ContentEditorView() {
             <SectionTitle sub={t("Tipe, pilar, format, dan tujuan")}>{t("Strategi")}</SectionTitle>
             <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "1fr" : "1fr 1fr", gap: 14 }}>
               <Field label={t("Tipe konten")}><Input value={contentType} onChange={(e) => setContentType(e.target.value)} placeholder={t("mis. Edukasi, Promosi")} /></Field>
-              <Field label={t("Content pillar")}><Input value={pillar} onChange={(e) => setPillar(e.target.value)} placeholder={t("mis. Behind the scenes")} /></Field>
+              <Field label={t("Pilar konten")}><Input value={pillar} onChange={(e) => setPillar(e.target.value)} placeholder={t("mis. Di balik layar")} /></Field>
               <Field label={t("Format")}><Select value={format} onChange={setFormat} options={FORMAT_OPTS} placeholder={t("Pilih format…")} /></Field>
-              <Field label={t("Goal")}><Select value={goal} onChange={setGoal} options={GOAL_OPTS} placeholder={t("Pilih tujuan…")} /></Field>
+              <Field label={t("Tujuan")}><Select value={goal} onChange={setGoal} options={GOAL_OPTS} placeholder={t("Pilih tujuan…")} /></Field>
             </div>
           </Panel>
 
@@ -297,10 +297,10 @@ export function ContentEditorView() {
           />
 
           <Panel>
-            <SectionTitle sub={t("Hook, caption, script, dan catatan")}>{t("Copywriting")}</SectionTitle>
+            <SectionTitle sub={t("Hook, caption, naskah, dan catatan")}>{t("Tulisan")}</SectionTitle>
             <Field label={t("Hook / teks cover")}><Input value={hook} onChange={(e) => setHook(e.target.value)} placeholder={t("Kalimat pembuka di cover…")} /></Field>
-            <Field label={t("Caption")} style={{ marginTop: 14 }}><Textarea value={caption} onChange={(e) => setCaption(e.target.value)} style={{ minHeight: 110 }} placeholder={t("Tulis draft caption…")} /></Field>
-            <Field label={t("Naskah / script")} hint={t("Reels/video: hook, isi, CTA per adegan. Diisi AI atau tulis sendiri.")} style={{ marginTop: 14 }}><Textarea value={script} onChange={(e) => setScript(e.target.value)} style={{ minHeight: 120 }} placeholder={t("Naskah produksi…")} /></Field>
+            <Field label={t("Caption")} style={{ marginTop: 14 }}><Textarea value={caption} onChange={(e) => setCaption(e.target.value)} style={{ minHeight: 110 }} placeholder={t("Tulis draf caption…")} /></Field>
+            <Field label={t("Naskah / script")} hint={t("Reels/video: hook, isi, dan ajakan per adegan. Diisi AI atau tulis sendiri.")} style={{ marginTop: 14 }}><Textarea value={script} onChange={(e) => setScript(e.target.value)} style={{ minHeight: 120 }} placeholder={t("Naskah produksi…")} /></Field>
             <Field label={t("Catatan")} style={{ marginTop: 14 }}><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} style={{ minHeight: 64 }} placeholder={t("Catatan produksi, ide visual, dll.")} /></Field>
           </Panel>
 
@@ -328,7 +328,7 @@ export function ContentEditorView() {
             {linked ? (
               <div style={{ display: "flex", alignItems: "center", gap: 9, padding: "10px 12px", background: "rgba(140,144,158,.09)", borderRadius: 11 }}>
                 <Icons.sparkle size={15} style={{ color: "var(--st-publishing)", flex: "0 0 auto" }} />
-                <span style={{ fontFamily: FCE, fontSize: 12.5, color: "var(--ink-600)", lineHeight: 1.4 }}>{t("Status")} <b>{LEAN.includes(status) ? LEAN_OPTS.find(o => o.value === status)?.label : ALL_STATUS_OPTS.find(o => o.value === status)?.label}</b> {t("— diatur otomatis oleh SinaraCast.")}</span>
+                <span style={{ fontFamily: FCE, fontSize: 12.5, color: "var(--ink-600)", lineHeight: 1.4 }}>{t("Status")} <b>{LEAN.includes(status) ? LEAN_OPTS.find(o => o.value === status)?.label : ALL_STATUS_OPTS.find(o => o.value === status)?.label}</b> {t("· diatur otomatis oleh SinaraCast.")}</span>
               </div>
             ) : (
               <>
@@ -338,7 +338,7 @@ export function ContentEditorView() {
                 <div style={{ marginTop: 8 }}>
                   {extraStages
                     ? <button onClick={() => { setExtraStages(false); if (!LEAN.includes(status)) setStatus("idea"); }} style={ghostLink}>{t("← Tahap ringkas saja")}</button>
-                    : <button onClick={() => setExtraStages(true)} style={ghostLink}>{t("+ Tahap lain (Draf, Review, Disetujui, Revisi)")}</button>}
+                    : <button onClick={() => setExtraStages(true)} style={ghostLink}>{t("+ Tahap lain (Draf, Ditinjau, Disetujui, Revisi)")}</button>}
                 </div>
               </>
             )}
@@ -370,7 +370,7 @@ export function ContentEditorView() {
               {isPosted ? (
                 <div style={{ display: "flex", gap: 9, padding: "10px 12px", background: "var(--green-100)", borderRadius: 11 }}>
                   <Icons.checkCircle size={15} style={{ color: "var(--green-500)", flex: "0 0 auto", marginTop: 1 }} />
-                  <span style={{ fontFamily: FCE, fontSize: 12, color: "var(--ink-600)", lineHeight: 1.45 }}>{t("Sudah terbit.")} {linked ? t("Terbit otomatis lewat SinaraCast.") : t("Ditandai posted manual.")}</span>
+                  <span style={{ fontFamily: FCE, fontSize: 12, color: "var(--ink-600)", lineHeight: 1.45 }}>{t("Sudah terbit.")} {linked ? t("Terbit otomatis lewat SinaraCast.") : t("Ditandai sudah diposting secara manual.")}</span>
                 </div>
               ) : source === "linked_oneoff" ? (
                 <div>
@@ -419,7 +419,7 @@ export function ContentEditorView() {
           {/* Adapt to another of the brand's platforms (plan once → per-platform variants) */}
           {brandPlatforms.length > 0 && (
             <Panel>
-              <SectionTitle sub={t("Plan sekali, sebar ke platform lain brand ini")}>{t("Salin ke platform lain")}</SectionTitle>
+              <SectionTitle sub={t("Rencanakan sekali, sebar ke platform lain brand ini")}>{t("Salin ke platform lain")}</SectionTitle>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                 {brandPlatforms.map((pf) => {
                   const m = PLATFORM[pf] || { label: pf, accent: "var(--ink-500)" };
@@ -532,13 +532,13 @@ function PlanAI({ token, toast, brandName, platform, persona, fields, apply, has
     return (
       <button onClick={() => setOpen(true)} style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "11px 15px", borderRadius: 13, cursor: "pointer",
         border: `1px solid ${accent}`, background: "var(--st-publishing-bg)", color: accent, fontFamily: FCE, fontSize: 13, fontWeight: 600, alignSelf: "flex-start" }}>
-        <Icons.sparkle size={16} /> {t("Kembangkan dengan AI — konsep, script, caption")}
+        <Icons.sparkle size={16} /> {t("Kembangkan dengan AI: konsep, script, caption")}
       </button>
     );
   }
   return (
     <Panel>
-      <SectionTitle sub={t("Konsep, hook, script & caption — ikut karakter akun")} right={<button onClick={() => setOpen(false)} aria-label={t("Tutup")} style={{ border: "none", background: "none", cursor: "pointer", color: "var(--ink-400)", display: "inline-flex" }}><Icons.x size={16} /></button>}>
+      <SectionTitle sub={t("Konsep, hook, script & caption, ikut karakter akun")} right={<button onClick={() => setOpen(false)} aria-label={t("Tutup")} style={{ border: "none", background: "none", cursor: "pointer", color: "var(--ink-400)", display: "inline-flex" }}><Icons.x size={16} /></button>}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span style={{ color: accent, display: "inline-flex" }}><Icons.sparkle size={16} /></span>{t("Bantuan AI")}</span>
       </SectionTitle>
       <Field label={t("Arahan singkat (opsional)")} hint={t("Mis. angkat sisi keluarga, target ibu muda. Judul & strategi di atas juga dipakai.")}>
@@ -605,7 +605,7 @@ function VisualBoard({ token, toast, brandName, platform, persona, fields, refer
 
   return (
     <Panel>
-      <SectionTitle sub={t("Moodboard referensi & storyboard adegan")}>{t("Papan Visual")}</SectionTitle>
+      <SectionTitle sub={t("Contoh gaya visual & storyboard adegan")}>{t("Papan Visual")}</SectionTitle>
 
       {/* Moodboard */}
       <div style={{ fontFamily: FCE, fontSize: 11.5, fontWeight: 700, color: "var(--ink-500)", textTransform: "uppercase", letterSpacing: ".04em", marginBottom: 10 }}>{t("Referensi visual")}</div>
@@ -633,7 +633,7 @@ function VisualBoard({ token, toast, brandName, platform, persona, fields, refer
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {storyboard.map((fr, i) => (
-              <div key={i} style={{ display: "flex", gap: 12, padding: 12, border: "1px solid var(--line)", borderRadius: 12, background: "#fff" }}>
+              <div key={i} style={{ display: "flex", gap: 12, padding: 12, border: "1px solid var(--line)", borderRadius: 12, background: "var(--surface)" }}>
                 <div style={{ width: 30, height: 30, flex: "0 0 auto", borderRadius: 9, background: "var(--st-publishing-bg)", color: "var(--st-publishing)", display: "grid", placeItems: "center", fontFamily: FCE, fontWeight: 700, fontSize: 13 }}>{fr.scene || i + 1}</div>
                 <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
                   <Field label={t("Visual")} style={{ marginBottom: 0 }}><Textarea value={fr.visual || ""} onChange={(e) => setFrame(i, "visual", e.target.value)} style={{ minHeight: 44 }} placeholder={t("Apa yang tampak di layar…")} /></Field>
@@ -642,7 +642,7 @@ function VisualBoard({ token, toast, brandName, platform, persona, fields, refer
                     <div style={{ width: 96, flex: "0 0 auto" }}><Field label={t("Durasi")} style={{ marginBottom: 0 }}><Input value={fr.duration || ""} onChange={(e) => setFrame(i, "duration", e.target.value)} placeholder={t("3 dtk")} /></Field></div>
                   </div>
                 </div>
-                <button onClick={() => removeFrame(i)} aria-label={t("Hapus adegan")} style={{ width: 28, height: 28, flex: "0 0 auto", borderRadius: 8, border: "1px solid var(--line)", background: "#fff", cursor: "pointer", color: "var(--ink-400)", display: "grid", placeItems: "center", alignSelf: "flex-start" }}><Icons.x size={14} /></button>
+                <button onClick={() => removeFrame(i)} aria-label={t("Hapus adegan")} style={{ width: 28, height: 28, flex: "0 0 auto", borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface)", cursor: "pointer", color: "var(--ink-400)", display: "grid", placeItems: "center", alignSelf: "flex-start" }}><Icons.x size={14} /></button>
               </div>
             ))}
             <button onClick={addFrame} style={{ ...ghostLink, alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 6 }}><Icons.plus size={14} /> {t("Tambah adegan")}</button>
@@ -661,7 +661,7 @@ function VisualBoard({ token, toast, brandName, platform, persona, fields, refer
               {bankImages.map((it) => {
                 const on = referenceImages.includes(it.imageUrl);
                 return (
-                  <button key={it.id} onClick={() => addFromBank(it.imageUrl)} title={it.title || t("Tambah")} style={{ position: "relative", padding: 0, border: on ? "2px solid var(--primary-400)" : "1px solid var(--line)", borderRadius: 11, overflow: "hidden", cursor: "pointer", background: "#fff" }}>
+                  <button key={it.id} onClick={() => addFromBank(it.imageUrl)} title={it.title || t("Tambah")} style={{ position: "relative", padding: 0, border: on ? "2px solid var(--primary-400)" : "1px solid var(--line)", borderRadius: 11, overflow: "hidden", cursor: "pointer", background: "var(--surface)" }}>
                     <div style={{ height: 92, background: `#f2f3f5 center/cover no-repeat url("${it.imageUrl}")` }} />
                     <div style={{ padding: "6px 8px", fontFamily: FCE, fontSize: 10.5, color: "var(--ink-700)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", textAlign: "left" }}>{it.title || t("(tanpa judul)")}</div>
                     {on && <span style={{ position: "absolute", top: 6, right: 6, width: 20, height: 20, borderRadius: "50%", background: "var(--primary-500)", color: "#fff", display: "grid", placeItems: "center" }}><Icons.check size={12} sw={2.6} /></span>}

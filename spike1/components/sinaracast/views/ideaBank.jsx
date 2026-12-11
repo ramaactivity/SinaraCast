@@ -122,7 +122,7 @@ export function IdeaBankView() {
         brandDbId: i.brandId || brandId, channelDbId, platform,
         plannedDate: wibDatePlus(1 + x * 2), plannedTime: null,
         title: idea.title, contentType: idea.contentType, pillar: idea.pillar, format: idea.format, goal: idea.goal,
-        notes: idea.angle ? `Angle: ${idea.angle}` : null, status: "idea",
+        notes: idea.angle ? `Sudut pandang: ${idea.angle}` : null, status: "idea",
       }));
       if (!rows.length) { app.toast(t("Tidak ada ide dihasilkan. Coba lagi."), "info"); return; }
       await createContentPlansBatch(rows);
@@ -213,7 +213,7 @@ function IdeaCard({ i, brandLabel, expanding, onPreview, onEdit, onRemove, onToP
           <Button size="sm" variant="secondary" disabled={expanding} icon={expanding ? <Spinner size={13} /> : <Icons.layers size={14} />} onClick={onExpand}>{t("3 ide")}</Button>
           <div style={{ marginLeft: "auto" }}>
             <CardMenu items={[
-              { icon: <Icons.edit size={14} />, label: t("Edit"), onClick: onEdit },
+              { icon: <Icons.edit size={14} />, label: t("Ubah"), onClick: onEdit },
               ...(i.imageUrl ? [{ icon: <Icons.sparkle size={14} />, label: t("Analisa gambar"), onClick: onAnalyze }] : []),
               { icon: <Icons.trash size={14} />, label: t("Hapus"), onClick: onRemove, danger: true },
             ]} />
@@ -235,9 +235,9 @@ function CardMenu({ items }) {
   }, [open]);
   return (
     <div ref={ref} style={{ position: "relative" }}>
-      <button onClick={() => setOpen((o) => !o)} aria-label={t("Menu")} style={{ width: 30, height: 30, borderRadius: 9, border: "1px solid var(--line)", background: "#fff", cursor: "pointer", color: "var(--ink-500)", display: "grid", placeItems: "center" }}><Icons.more size={16} /></button>
+      <button onClick={() => setOpen((o) => !o)} aria-label={t("Menu")} style={{ width: 30, height: 30, borderRadius: 9, border: "1px solid var(--line)", background: "var(--surface)", cursor: "pointer", color: "var(--ink-500)", display: "grid", placeItems: "center" }}><Icons.more size={16} /></button>
       {open && (
-        <div style={{ position: "absolute", right: 0, bottom: "calc(100% + 6px)", zIndex: 30, minWidth: 168, background: "#fff", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "var(--shadow-lg)", padding: 5, animation: "scPop .14s" }}>
+        <div style={{ position: "absolute", right: 0, bottom: "calc(100% + 6px)", zIndex: 30, minWidth: 168, background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 12, boxShadow: "var(--shadow-lg)", padding: 5, animation: "scPop .14s" }}>
           {items.map((it, x) => (
             <button key={x} onClick={() => { setOpen(false); it.onClick(); }}
               style={{ width: "100%", display: "flex", alignItems: "center", gap: 9, padding: "8px 10px", border: "none", background: "transparent", borderRadius: 8, cursor: "pointer", fontFamily: F, fontSize: 12.5, fontWeight: 500, color: it.danger ? "var(--danger)" : "var(--ink-700)", textAlign: "left" }}
@@ -363,12 +363,12 @@ function IdeaModal({ editing, setEditing, onSave, saving, brands, toast, token }
   return (
     <Modal open={open} onClose={() => !saving && setEditing(null)} width={560}>
       <div style={{ padding: "22px 22px 0" }}>
-        <SectionTitle sub={t("Simpan ide, inspirasi, contoh, atau referensi")}>{d.id ? t("Edit item") : t("Tambah ke bank ide")}</SectionTitle>
+        <SectionTitle sub={t("Simpan ide, inspirasi, contoh, atau referensi")}>{d.id ? t("Ubah item") : t("Tambah ke bank ide")}</SectionTitle>
         <Field label={t("Jenis")} style={{ marginBottom: 13 }}>
           <Segmented full options={KIND_OPTS} value={d.kind || "idea"} onChange={(v) => set("kind", v)} />
         </Field>
         <Field label={t("Judul")} style={{ marginBottom: 13 }}>
-          <Input value={d.title || ""} onChange={(e) => set("title", e.target.value)} placeholder={t("mis. Reels behind the scenes dapur")} />
+          <Input value={d.title || ""} onChange={(e) => set("title", e.target.value)} placeholder={t("mis. Reels di balik layar dapur")} />
         </Field>
         <Field label={t("Catatan / deskripsi")} style={{ marginBottom: 16 }}>
           <Textarea value={d.note || ""} onChange={(e) => set("note", e.target.value)} style={{ minHeight: 78 }} placeholder={t("Kenapa ini menarik, poin penting, cara adaptasi…")} />
@@ -417,7 +417,7 @@ function IdeaModal({ editing, setEditing, onSave, saving, brands, toast, token }
         </div>
       </div>
       {/* footer sticky */}
-      <div style={{ position: "sticky", bottom: 0, background: "#fff", borderTop: "1px solid var(--line)", padding: "14px 22px", display: "flex", gap: 10, justifyContent: "flex-end" }}>
+      <div style={{ position: "sticky", bottom: 0, background: "var(--surface)", borderTop: "1px solid var(--line)", padding: "14px 22px", display: "flex", gap: 10, justifyContent: "flex-end" }}>
         <Button variant="ghost" disabled={saving} onClick={() => setEditing(null)}>{t("Batal")}</Button>
         <Button variant="primary" disabled={saving} icon={saving ? <Spinner size={15} color="#fff" /> : <Icons.check size={16} />} onClick={onSave}>{d.id ? t("Simpan") : t("Tambah")}</Button>
       </div>

@@ -11,6 +11,13 @@ import { t } from "../i18n";
 const { useState: uRl } = React;
 const FR = "var(--font)";
 
+const confirmPostNow = (app, r) => app.confirm({
+  title: t("Terbitkan Story sekarang?"),
+  body: t("Satu gambar dari “{0}” langsung terbit sebagai Story di Instagram.", [r.name]),
+  confirmLabel: t("Terbitkan"),
+  onConfirm: () => app.postNow(r),
+});
+
 function modeLabel(m) { return m === "schedule" ? t("Beda akhir pekan") : t("Satu kumpulan"); }
 
 /* Masa berlaku — hanya tampil kalau jadwalnya memang dibatasi tanggal. Tanpa
@@ -55,12 +62,13 @@ export function RulesView() {
 
   // activity summary for this channel — real counts over the last 7 days (WIB)
   const chRuns = app.runs.filter(r => r.ch === app.channel);
-  const failCt = chRuns.filter(r => r.status === "Failed").length;
   const wibNow = new Date(Date.now() + 7 * 3600 * 1000);
   const last7 = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(Date.UTC(wibNow.getUTCFullYear(), wibNow.getUTCMonth(), wibNow.getUTCDate() - (6 - i)));
     return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
   });
+  // Same 7-day window as the numbers beside it, so an old failure stops nagging.
+  const failCt = chRuns.filter(r => (r.status === "Failed" || r.status === "Missed") && last7.includes(r.dateWib)).length;
   const week = last7.map(key => chRuns.filter(r => r.dateWib === key && r.status === "Published").length);
   const pubWeek = week.reduce((a, n) => a + n, 0);
 
@@ -182,7 +190,7 @@ function RuleCard({ r, b, selected, onSelect, disabled }) {
             <>
               <div style={{ position: "absolute", top: "calc(100% + 4px)", right: 0, zIndex: 50, background: "var(--veil)", borderRadius: 13, boxShadow: "var(--shadow-lg)", border: "1px solid var(--line)", padding: 5, width: 168, animation: "scPop .14s" }}>
                 <Menu icon={<Icons.edit size={16} />} onClick={() => { setMenu(false); app.go("editor", { ch: r.ch, id: r.id }); }}>{t("Ubah jadwal")}</Menu>
-                <Menu icon={<Icons.play size={16} />} onClick={() => { setMenu(false); app.postNow(r); }}>{t("Terbitkan sekarang")}</Menu>
+                <Menu icon={<Icons.play size={16} />} onClick={() => { setMenu(false); confirmPostNow(app, r); }}>{t("Terbitkan sekarang")}</Menu>
                 <div style={{ height: 1, background: "var(--line)", margin: "4px 0" }} />
                 <Menu icon={<Icons.trash size={16} />} danger onClick={() => { setMenu(false); app.confirm({
                   title: t("Hapus jadwal “{0}”?", [r.name]), danger: true, confirmLabel: t("Hapus jadwal"),
@@ -201,7 +209,7 @@ function RuleCard({ r, b, selected, onSelect, disabled }) {
           : <span style={{ fontFamily: FR, fontSize: 12, color: "var(--ink-500)" }}>{t("Terbit berikutnya:")} <b style={{ color: "var(--ink-900)", fontWeight: 600 }}>{r.nextRun}</b></span>}
         <div style={{ marginLeft: "auto", display: "flex", gap: 8 }} onClick={e => e.stopPropagation()}>
           {r.todayStatus === "Failed" && <Button size="sm" variant="secondary" icon={<Icons.retry size={15} />} onClick={() => app.postNow(r, true)}>{t("Coba lagi")}</Button>}
-          <Button size="sm" variant="primary" icon={<Icons.play size={15} />} disabled={disabled || !r.active} onClick={() => app.postNow(r)}>{t("Terbitkan sekarang")}</Button>
+          <Button size="sm" variant="secondary" icon={<Icons.play size={15} />} disabled={disabled || !r.active} onClick={() => confirmPostNow(app, r)}>{t("Terbitkan sekarang")}</Button>
         </div>
       </div>
     </Card>
@@ -257,7 +265,7 @@ function NextInspector({ r, b, ch }) {
         <Button variant="secondary" size="sm" style={{ padding: "0 10px" }} icon={<Icons.swap size={15} />} disabled={paused || r.todayOverride === "skip"} onClick={() => setSwap(true)}>{t("Ganti gambar")}</Button>
       </div>
       <div style={{ marginTop: 9 }}>
-        <Button variant="primary" size="sm" full icon={<Icons.play size={15} />} disabled={paused || !r.active} onClick={() => app.postNow(r)}>{t("Terbitkan sekarang")}</Button>
+        <Button variant="primary" size="sm" full icon={<Icons.play size={15} />} disabled={paused || !r.active} onClick={() => confirmPostNow(app, r)}>{t("Terbitkan sekarang")}</Button>
       </div>
       <button onClick={() => app.go("editor", { ch: r.ch, id: r.id })} style={{ width: "100%", marginTop: 14, background: "transparent", border: "none", cursor: "pointer", fontFamily: FR, fontSize: 12.5, fontWeight: 600, color: b.accent, display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}>{t("Ubah jadwal lengkap")} <Icons.chevRight size={15} /></button>
 
@@ -283,7 +291,7 @@ function SwapModal({ open, onClose, r }) {
   return (
     <Modal open={open} onClose={onClose} width={520}>
       <div style={{ padding: 24 }}>
-        <SectionTitle sub={t("Pilih satu gambar untuk postingan hari ini saja — “{0}”", [r.name])}>{t("Ganti gambar hari ini")}</SectionTitle>
+        <SectionTitle sub={t("Pilih satu gambar untuk postingan hari ini saja · “{0}”", [r.name])}>{t("Ganti gambar hari ini")}</SectionTitle>
         {imgs.length === 0
           ? <div style={{ padding: "28px 0", textAlign: "center", fontFamily: FR, fontSize: 13, color: "var(--ink-400)" }}>{t("Belum ada gambar untuk jadwal ini.")}</div>
           : <div style={{ display: "grid", gridTemplateColumns: "repeat(5,1fr)", gap: 10, maxHeight: 360, overflow: "auto" }} className="sc-scroll">

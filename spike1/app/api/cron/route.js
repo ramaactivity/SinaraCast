@@ -102,9 +102,9 @@ export async function POST(request) {
       .select("id, channel_id, post_type").eq("status", "publishing").lt("scheduled_at", staleIso) : { data: [] };
     for (const sp of stuck || []) {
       await svc.from("scheduled_post").update({ status: "failed" }).eq("id", sp.id);
-      const video = sp.post_type === "reels" || sp.post_type === "story";
-      const alasan = video ? "Instagram tidak selesai memproses video tepat waktu (mungkin video terlalu berat)."
-        : "Proses terbit terhenti di tengah jalan (melewati batas waktu server). Jadwalkan ulang postingan ini.";
+      // Only Reels are always video; a Story may be a photo, so don't blame "video terlalu berat".
+      const alasan = sp.post_type === "reels" ? "Instagram tidak selesai memproses video tepat waktu (mungkin video terlalu berat). Jadwalkan ulang postingan ini."
+        : "Proses terbit terhenti di tengah jalan. Jadwalkan ulang postingan ini.";
       await svc.from("post_run").update({ status: "failed", fail_reason: alasan }).eq("scheduled_post_id", sp.id).eq("status", "publishing");
       const ch = await svc.from("channel").select("owner_id").eq("id", sp.channel_id).maybeSingle();
       await notify(svc, { ownerId: ch.data?.owner_id, channelId: sp.channel_id, type: "error", title: "Postingan tertahan", body: alasan });
@@ -120,8 +120,8 @@ export async function POST(request) {
       const { data: ch } = await svc.from("channel").select("owner_id, slug, handle").eq("id", run.channel_id).maybeSingle();
       const { data: rl } = await svc.from("recurring_rule").select("name").eq("id", run.rule_id).maybeSingle();
       await notify(svc, { ownerId: ch?.owner_id, channelId: run.channel_id, type: "error",
-        title: `Publikasi gagal — ${ch?.handle || ch?.slug || "channel"}`,
-        body: `“${rl?.name || "Jadwal"}”: Instagram tidak selesai memproses video tepat waktu. Coba video yang lebih ringan.`, runId: run.id });
+        title: `Postingan gagal terbit · ${ch?.handle || ch?.slug || "akun"}`,
+        body: `“${rl?.name || "Jadwal"}” tidak selesai diproses Instagram tepat waktu. Tekan Terbitkan sekarang di Jadwal Otomatis untuk mencoba lagi.`, runId: run.id });
     }
   } catch (_) { /* sweep is best-effort */ }
 
@@ -149,6 +149,16 @@ export async function POST(request) {
     .eq("platform", "threads").eq("token_status", "connected").eq("paused", false).is("archived_at", null);
 
   if (!channels.length && !ttChannels.length && !thChannels.length) return NextResponse.json({ ok: true, refreshed, fired: [], note: "no eligible channels" });
+
+  // Mode Libur "lanjut otomatis pada tanggal": lift the pause once that WIB date
+  // arrives, and tell the owner (a switch that flips by itself must say so).
+  if (nowMin % 10 === 0) {
+    try {
+      const { data: back = [] } = await svc.from("app_settings").update({ pause_all: false, resume_date: null })
+        .eq("pause_all", true).lte("resume_date", today).select("owner_id");
+      for (const s of back || []) await notify(svc, { ownerId: s.owner_id, type: "info", title: "Mode Libur selesai", body: "Sesuai tanggal yang kamu pilih, semua jadwal jalan lagi mulai sekarang." });
+    } catch (_) { /* next 10-minute tick retries */ }
+  }
 
   const owners = [...new Set([...channels, ...ttChannels, ...thChannels].map((c) => c.owner_id))];
   const { data: settings = [] } = await svc.from("app_settings").select("owner_id, pause_all").in("owner_id", owners);
@@ -205,7 +215,7 @@ export async function POST(request) {
     // over special-day skip (the user explicitly picked an image for the day).
     const skipReason =
       ov?.type === "skip" ? "Dilewati manual hari ini"
-      : (specialName && rule.special_behavior === "skip" && ov?.type !== "swap") ? `Hari spesial (${specialName}) — dilewati otomatis`
+      : (specialName && rule.special_behavior === "skip" && ov?.type !== "swap") ? `Hari spesial (${specialName}), dilewati otomatis`
       : null;
 
     // Resolve the pool role once for the day (weekday/weekend, or the special pool
@@ -229,7 +239,7 @@ export async function POST(request) {
       if (skipReason) {
         const { data: sk } = await svc.from("post_run").insert({
           channel_id: channel.id, rule_id: rule.id, status: "skipped", trigger: "scheduled",
-          scheduled_at: nowWib.toISOString(), claim_key: claimKey, attempt_count: 0, fail_reason: skipReason,
+          scheduled_at: new Date(slotInstantMs(today, t)).toISOString(), claim_key: claimKey, attempt_count: 0, fail_reason: skipReason,
         }).select("id").maybeSingle();
         if (sk) { await svc.from("post_attempt").insert({ run_id: sk.id, outcome: skipReason, is_fail: false }); fired.push({ rule: rule.name, channel: channel.slug, at: t, skipped: ov?.type === "skip" ? "manual" : "special" }); }
         continue;
@@ -245,15 +255,15 @@ export async function POST(request) {
           // day one (mis. bikin jadwal jam 15:12 yang punya slot 13:30). A rule
           // created *inside* the window did have a chance, so it still alerts.
           if (new Date(rule.created_at).getTime() > slotInstantMs(today, t) + grace * 60000) continue;
-          const reason = `Jadwal terlewat (${t}) — sudah lewat dari tenggang waktu`;
+          const reason = `Jadwal terlewat (${t}), sudah lewat dari toleransi telat`;
           const { data: skip } = await svc.from("post_run").insert({
             channel_id: channel.id, rule_id: rule.id, status: "skipped", trigger: "scheduled",
-            scheduled_at: nowWib.toISOString(), claim_key: claimKey, attempt_count: 0, fail_reason: reason,
+            scheduled_at: new Date(slotInstantMs(today, t)).toISOString(), claim_key: claimKey, attempt_count: 0, fail_reason: reason,
           }).select("id").maybeSingle();
           if (skip) {
             await svc.from("post_attempt").insert({ run_id: skip.id, outcome: reason, is_fail: true });
             await notify(svc, { ownerId: channel.owner_id, channelId: channel.id, type: "warn",
-              title: `Jadwal terlewat — ${channel.handle || channel.slug}`, body: `Jadwal “${rule.name}” jam ${t} tidak sempat terbit dalam tenggang waktu.`, runId: skip.id });
+              title: `Jadwal terlewat · ${channel.handle || channel.slug}`, body: `Jadwal “${rule.name}” jam ${t} tidak sempat terbit. Kalau masih mau diposting, tekan Terbitkan sekarang di Jadwal Otomatis.`, runId: skip.id });
             fired.push({ rule: rule.name, channel: channel.slug, at: t, missed: true });
           }
         }

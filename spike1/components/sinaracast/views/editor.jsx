@@ -62,7 +62,7 @@ const daysInclusive = (a, z) => {
 // Pilihan lama berjalan. Tanggal terakhir = hari mulai + durasi - 1 hari, supaya
 // "1 bulan" berarti tepat satu bulan penuh (17 Agu → 16 Sep), bukan sebulan lebih sehari.
 const DURATIONS = [
-  { value: "forever", label: "Tidak dibatasi — sampai saya hentikan sendiri" },
+  { value: "forever", label: "Tidak dibatasi, sampai saya hentikan sendiri" },
   { value: "7d",  label: "1 minggu" },
   { value: "14d", label: "2 minggu" },
   { value: "1m",  label: "1 bulan" },
@@ -281,7 +281,7 @@ export function EditorView() {
       if (["video/mp4", "video/quicktime"].includes(file.type)) {
         if (file.size > MAX_VIDEO_MB * 1024 * 1024) { app.toast(t("Video maksimal {0} MB", [MAX_VIDEO_MB]), "error"); continue; }
         let meta; try { meta = await readVideoMeta(file); } catch { app.toast(t("Gagal membaca video"), "error"); continue; }
-        if (Math.abs(meta.width / meta.height - 9 / 16) > 0.06) app.toast(t("Video bukan 9:16 — Instagram akan menyesuaikan"), "info");
+        if (Math.abs(meta.width / meta.height - 9 / 16) > 0.06) app.toast(t("Video bukan 9:16. Instagram akan menyesuaikan"), "info");
         if (meta.duration && meta.duration > 60) { app.toast(t("Story video maksimal 60 detik (batas Instagram)"), "error"); continue; }
         setUploading(true);
         try {
@@ -422,11 +422,11 @@ export function EditorView() {
             <div style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 14 }}>
               {mode === "schedule" ? (
                 <>
-                  <Field label={t("Jam hari kerja")} hint={t("Bisa lebih dari satu — tiap jam terbit 1 Story.")}><TimeList times={weekdayTimes} onChange={setWeekdayTimes} b={b} /></Field>
-                  <Field label={t("Jam akhir pekan")} hint={t("Bisa lebih dari satu — tiap jam terbit 1 Story.")}><TimeList times={weekendTimes} onChange={setWeekendTimes} b={b} /></Field>
+                  <Field label={t("Jam hari kerja")} hint={t("Bisa lebih dari satu. Tiap jam terbit 1 Story.")}><TimeList times={weekdayTimes} onChange={setWeekdayTimes} b={b} /></Field>
+                  <Field label={t("Jam akhir pekan")} hint={t("Bisa lebih dari satu. Tiap jam terbit 1 Story.")}><TimeList times={weekendTimes} onChange={setWeekendTimes} b={b} /></Field>
                 </>
               ) : (
-                <Field label={t("Jam posting")} hint={t("Bisa lebih dari satu — tiap jam terbit 1 Story dari kumpulan.")}><TimeList times={postTimes} onChange={setPostTimes} b={b} /></Field>
+                <Field label={t("Jam posting")} hint={t("Bisa lebih dari satu. Tiap jam terbit 1 Story dari kumpulan.")}><TimeList times={postTimes} onChange={setPostTimes} b={b} /></Field>
               )}
             </div>
             <div style={{ marginTop: 16 }}>
@@ -439,7 +439,7 @@ export function EditorView() {
               </div>
               {overSlots && <CountNote />}
             </div>
-            <Field label={t("Toleransi telat — {0} menit", [grace])} hint={t("Berapa lama masih boleh telat sebelum dianggap terlewat.")} style={{ marginTop: 14 }}>
+            <Field label={t("Toleransi telat {0} menit", [grace])} hint={t("Berapa lama masih boleh telat sebelum dianggap terlewat.")} style={{ marginTop: 14 }}>
               <Slider min={10} max={60} step={5} value={grace} onChange={setGrace} style={{ width: "100%" }} />
             </Field>
             {clashRule && <div style={{ display: "flex", gap: 9, marginTop: 14, background: "var(--st-publishing-bg)", borderRadius: 11, padding: "10px 12px" }}>

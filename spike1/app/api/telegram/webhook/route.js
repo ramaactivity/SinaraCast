@@ -51,17 +51,17 @@ export async function POST(request) {
     const svc = svcClient();
     const { data: row } = await svc.from("app_settings").select("owner_id").eq("telegram_handle", `link:${m[1]}`).maybeSingle();
     if (!row) {
-      await tgSend(chatId, "Kode tidak dikenal atau sudah dipakai. Buka SinaraCast → Settings → ‘Hubungkan Telegram’ untuk dapat kode baru.");
+      await tgSend(chatId, "Kode tidak dikenal atau sudah dipakai. Buka SinaraCast → Pengaturan → Hubungkan, untuk dapat kode baru.");
       return NextResponse.json({ ok: true });
     }
     const handle = msg.from?.username ? `@${msg.from.username}` : (msg.from?.first_name || "Telegram");
     await svc.from("app_settings").update({ telegram_chat_id: String(chatId), telegram_connected: true, telegram_handle: handle }).eq("owner_id", row.owner_id);
-    await tgSend(chatId, "✅ Telegram tersambung ke SinaraCast. Kamu akan menerima alert publish (gagal/terlewat) di sini.");
+    await tgSend(chatId, "Telegram tersambung ke SinaraCast. Pemberitahuan penting (postingan gagal, jadwal terlewat, pengingat Story manual) akan masuk ke sini.");
     return NextResponse.json({ ok: true });
   }
 
   if (/^\/start/.test(text)) {
-    await tgSend(chatId, "Halo! Untuk menyambungkan akun, buka SinaraCast → Settings → ‘Hubungkan Telegram’.");
+    await tgSend(chatId, "Halo. Untuk menyambungkan, buka SinaraCast → Pengaturan → Hubungkan.");
   }
   return NextResponse.json({ ok: true });
 }

@@ -25,9 +25,9 @@ const daysUntil = (iso) => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.par
 const KATEGORI = [
   { value: "national", label: "Nasional" },
   { value: "religious", label: "Keagamaan" },
-  { value: "custom", label: "Custom" },
+  { value: "custom", label: "Buatan sendiri" },
 ];
-const KAT_LABEL = { national: "Nasional", religious: "Keagamaan", custom: "Custom" };
+const KAT_LABEL = { national: "Nasional", religious: "Keagamaan", custom: "Buatan sendiri" };
 const KAT_TONE = { national: "amber", religious: "lilac", custom: "green" };
 
 const countdownLabel = (n) =>
@@ -109,7 +109,7 @@ export function SpecialDaysView() {
     <div>
       <Topbar title={t("Hari Spesial")}
         sub={t("Hari besar nasional, keagamaan, dan tanggal penting milikmu")}
-        right={<Button variant="secondary" icon={syncing ? <Spinner size={15} /> : <Icons.retry size={16} />} disabled={syncing} onClick={refresh}>{syncing ? t("Menyegarkan…") : t("Refresh dari sumber publik")}</Button>} />
+        right={<Button variant="secondary" icon={syncing ? <Spinner size={15} /> : <Icons.retry size={16} />} disabled={syncing} onClick={refresh}>{syncing ? t("Menyegarkan…") : t("Perbarui dari sumber publik")}</Button>} />
 
       <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "1fr" : "minmax(0,1fr) 320px", gap: 18, alignItems: "start" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
@@ -127,12 +127,12 @@ export function SpecialDaysView() {
           {/* upcoming list */}
           <Panel pad={0}>
             <div style={{ padding: "18px 18px 4px" }}>
-              <SectionTitle sub={t("{0} tanggal di depan. Nonaktifkan yang tidak relevan untuk brand-mu; pilihanmu tidak akan tertimpa refresh.", [upcoming.length])} style={{ marginBottom: 8 }}>{t("Akan datang")}</SectionTitle>
+              <SectionTitle sub={t("{0} tanggal di depan. Nonaktifkan yang tidak relevan untuk brand-mu; pilihanmu tidak akan tertimpa pembaruan.", [upcoming.length])} style={{ marginBottom: 8 }}>{t("Akan datang")}</SectionTitle>
             </div>
             {upcoming.length === 0 ? (
               <EmptyState icon={<Icons.sun size={28} />} title={t("Belum ada hari spesial")}
-                body={t("Tekan “Refresh dari sumber publik” untuk mengisi kalender hari besar Indonesia, atau tambah tanggalmu sendiri di atas.")}
-                action={<Button variant="amber" icon={<Icons.retry size={16} />} onClick={refresh}>{t("Refresh sekarang")}</Button>} />
+                body={t("Tekan “Perbarui dari sumber publik” untuk mengisi kalender hari besar Indonesia, atau tambah tanggalmu sendiri di atas.")}
+                action={<Button variant="amber" icon={<Icons.retry size={16} />} onClick={refresh}>{t("Perbarui sekarang")}</Button>} />
             ) : (
               <div>
                 {upcoming.map((d, i) => <DayRow key={d.id} d={d} last={i === upcoming.length - 1} count={scheduledByDate[d.date] || 0} onToggle={toggleActive} onEdit={() => setEditing(d)} onDelete={() => removeDay(d)} onCreate={() => app.go("composer", { ch: app.channel, date: d.date })} />)}
@@ -232,7 +232,7 @@ function EditModal({ d, onClose }) {
   return (
     <Modal open={!!d} onClose={onClose} width={440}>
       <div style={{ padding: 24 }}>
-        <SectionTitle sub={t("Perubahanmu tidak akan tertimpa refresh otomatis.")}>{t("Ubah hari spesial")}</SectionTitle>
+        <SectionTitle sub={t("Perubahanmu tidak akan tertimpa pembaruan otomatis.")}>{t("Ubah hari spesial")}</SectionTitle>
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <Field label={t("Tanggal")}><DateField value={date} onChange={setDate} /></Field>
           <Field label={t("Nama hari")}><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>

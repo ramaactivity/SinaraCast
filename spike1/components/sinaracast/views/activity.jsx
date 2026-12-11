@@ -70,13 +70,13 @@ export function ActivityView() {
                         <span style={{ fontFamily: FA, fontSize: 10, fontWeight: 600, color: b.accent, background: b.soft, padding: "1px 7px", borderRadius: 999 }}>{t(TRIGGER[r.trigger])}</span>
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 3, fontFamily: FA, fontSize: 11.5, color: "var(--ink-400)", flexWrap: "wrap" }}>
-                        <BrandAvatar brand={b} size={14} />{b.name}{app.isMobile && <span>· {tstr} WIB</span>}{r.fail ? <span style={{ color: "var(--danger)" }}>· {r.fail}</span> : null}
+                        <BrandAvatar brand={b} size={14} />{b.name}{app.isMobile && <span>· {tstr} WIB</span>}{r.fail ? <span style={{ color: r.status === "Skipped" ? "var(--ink-500)" : "var(--danger)" }}>· {r.fail}</span> : null}
                       </div>
                     </div>
                     {!app.isMobile && <span style={{ fontFamily: FA, fontSize: 12, color: "var(--ink-500)", fontVariantNumeric: "tabular-nums" }}>{tfull}</span>}
                     {!app.isMobile && <RunMetrics r={r} />}
                     <div style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "flex-end" }}>
-                      {r.status === "Failed" && <IconButton size={30} icon={<Icons.retry size={15} />} tone="green" tip={t("Coba lagi")} onClick={e => { e.stopPropagation(); const rule = app.rules.find(x => x.id === r.ruleId); rule ? app.postNow(rule) : app.toast(t("Jadwal untuk postingan ini sudah tidak ada"), "error"); }} />}
+                      {(r.status === "Failed" || r.status === "Missed") && r.ruleId && <IconButton size={30} icon={<Icons.retry size={15} />} tone="green" tip={t("Coba lagi")} onClick={e => { e.stopPropagation(); const rule = app.rules.find(x => x.id === r.ruleId); rule ? app.postNow(rule) : app.toast(t("Jadwal untuk postingan ini sudah tidak ada"), "error"); }} />}
                       <Status s={r.status} pulse={r.status === "Publishing"} />
                     </div>
                   </div>
@@ -98,7 +98,7 @@ export function ActivityView() {
 }
 
 // Inline views/reach for a published run — the data the table's width was wasted on.
-const fmtC = (n) => n >= 1e6 ? (n / 1e6).toFixed(1).replace(".0", "") + "jt" : n >= 1e3 ? (n / 1e3).toFixed(1).replace(".0", "") + "rb" : String(n);
+const fmtC = (n) => n >= 1e6 ? (n / 1e6).toFixed(1).replace(".0", "").replace(".", ",") + "jt" : n >= 1e3 ? (n / 1e3).toFixed(1).replace(".0", "").replace(".", ",") + "rb" : String(n);
 function RunMetrics({ r }) {
   if (r.status !== "Published") return <span style={{ fontFamily: FA, fontSize: 11.5, color: "var(--ink-200)" }}>—</span>;
   if (!r.hasMetrics) return <span style={{ fontFamily: FA, fontSize: 11, color: "var(--ink-300)" }}>{r.metricsPulledAt ? t("tidak tersedia") : t("±24 jam")}</span>;
@@ -127,10 +127,10 @@ function WeekCard({ runs }) {
   const inWeek = runs.filter(r => last7.includes(r.dateWib));
   const ct = (s) => inWeek.filter(r => r.status === s).length;
   const perDay = last7.map(k => inWeek.filter(r => r.dateWib === k && r.status === "Published").length);
-  const fails = runs.filter(r => r.status === "Failed").slice(0, 3);
+  const fails = runs.filter(r => r.status === "Failed" || r.status === "Missed").slice(0, 3);
   const rows = [
     { label: "Terbit", n: ct("Published"), c: "var(--st-success)" },
-    { label: "Gagal", n: ct("Failed"), c: "var(--st-failed)" },
+    { label: "Gagal", n: ct("Failed") + ct("Missed"), c: "var(--st-failed)" },
     { label: "Dilewati", n: ct("Skipped"), c: "var(--st-skipped)" },
   ];
   return (
@@ -158,8 +158,8 @@ function WeekCard({ runs }) {
             {fails.map(f => (
               <div key={f.id} style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
                 <span style={{ flex: 1, fontFamily: FA, fontSize: 12, color: "var(--ink-700)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{f.rule}</span>
-                <IconButton size={26} icon={<Icons.retry size={13} />} tone="green" tip={t("Coba lagi")}
-                  onClick={() => { const rule = app.rules.find(x => x.id === f.ruleId); rule ? app.postNow(rule) : app.toast(t("Jadwal untuk postingan ini sudah tidak ada"), "error"); }} />
+                {f.ruleId && <IconButton size={26} icon={<Icons.retry size={13} />} tone="green" tip={t("Coba lagi")}
+                  onClick={() => { const rule = app.rules.find(x => x.id === f.ruleId); rule ? app.postNow(rule) : app.toast(t("Jadwal untuk postingan ini sudah tidak ada"), "error"); }} />}
               </div>
             ))}
           </div>
@@ -267,7 +267,7 @@ function RunDetail({ run, onClose }) {
           ))}
         </div>
 
-        {run.status === "Failed" && <Button variant="primary" full icon={<Icons.retry size={16} />} style={{ marginTop: 20 }} onClick={() => { const rule = app.rules.find(x => x.id === run.ruleId); rule ? app.postNow(rule) : app.toast(t("Jadwal untuk postingan ini sudah tidak ada"), "error"); onClose(); }}>{t("Coba lagi sekarang")}</Button>}
+        {(run.status === "Failed" || run.status === "Missed") && run.ruleId && <Button variant="primary" full icon={<Icons.retry size={16} />} style={{ marginTop: 20 }} onClick={() => { const rule = app.rules.find(x => x.id === run.ruleId); rule ? app.postNow(rule) : app.toast(t("Jadwal untuk postingan ini sudah tidak ada"), "error"); onClose(); }}>{t("Coba lagi sekarang")}</Button>}
       </div>
     </Modal>
   );

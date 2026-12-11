@@ -10,18 +10,26 @@ const { useState: uRk } = React;
 const FRk = "var(--font)";
 
 const MONTH_FULL = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+const DAY_SHORT = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+const MON_SHORT = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+// "2026-12-05" -> "Jum, 5 Des". Parsed as a UTC calendar date so the weekday never shifts with the browser's timezone.
+const fmtDay = (ymd) => {
+  const [Y, M, D] = String(ymd || "").split("-").map(Number);
+  if (!Y || !M || !D) return ymd || "";
+  return `${t(DAY_SHORT[new Date(Date.UTC(Y, M - 1, D)).getUTCDay()])}, ${D} ${t(MON_SHORT[M - 1])}`;
+};
 const platMeta = (p) => PLATFORM[p] || { label: p || "—", accent: "var(--ink-500)" };
 const tint = (c, pct = 12) => `color-mix(in srgb, ${c} ${pct}%, transparent)`;
 const PLAN_ORDER = ["idea", "draft", "review", "approved", "revision", "ready", "posted"];
-const PLAN_LABEL = { idea: "Ide", draft: "Draf", review: "Review", approved: "Disetujui", revision: "Revisi", ready: "Siap", posted: "Posted" };
+const PLAN_LABEL = { idea: "Ide", draft: "Draf", review: "Ditinjau", approved: "Disetujui", revision: "Revisi", ready: "Siap", posted: "Terposting" };
 const PLAN_ST_COLOR = {
   idea: "var(--st-skipped)", draft: "var(--st-skipped)", review: "var(--st-publishing)",
   approved: "var(--st-scheduled)", revision: "var(--st-failed)", ready: "var(--st-scheduled)", posted: "var(--st-success)",
 };
 const fmtCompact = (n) => {
   if (n == null) return "—";
-  if (n >= 1e6) return (n / 1e6).toFixed(1).replace(".0", "") + "jt";
-  if (n >= 1e3) return (n / 1e3).toFixed(1).replace(".0", "") + "rb";
+  if (n >= 1e6) return (n / 1e6).toFixed(1).replace(".0", "").replace(".", ",") + "jt";
+  if (n >= 1e3) return (n / 1e3).toFixed(1).replace(".0", "").replace(".", ",") + "rb";
   return String(n);
 };
 
@@ -130,7 +138,7 @@ export function RingkasanView() {
             <div style={app.isMobile ? { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 } : { display: "flex", alignItems: "center", gap: 26 }}>
               <Stat label={t("Total konten")} value={scoped.length} sub={month === "all" ? t("{0} akun", [accounts.length]) : monthOpts.find(o => o.value === month)?.label} />
               {!app.isMobile && <Div />}
-              <Stat label={t("Sudah posted")} value={postedCt} sub={t("terbit")} color="var(--st-success)" />
+              <Stat label={t("Sudah diposting")} value={postedCt} sub={t("terbit")} color="var(--st-success)" />
               {!app.isMobile && <Div />}
               <Stat label={t("Dalam proses")} value={inProgress} sub={t("ide → siap")} />
               {!app.isMobile && <Div />}
@@ -249,7 +257,7 @@ export function RingkasanView() {
                 {topRun && (
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, fontFamily: FRk, fontSize: 12, color: "var(--ink-500)" }}>
                     <Icons.sparkle size={14} style={{ color: "#E0922A", flex: "0 0 auto" }} />
-                    <span>{t("Paling banyak dilihat:")} <b style={{ color: "var(--ink-800)" }}>{topRun.rule}</b> · {fmtCompact(topRun.m?.views ?? topRun.m?.reach)} {topRun.m?.views != null ? t("dilihat") : t("jangkauan")} · {topRun.dateWib}</span>
+                    <span>{t("Paling banyak dilihat:")} <b style={{ color: "var(--ink-800)" }}>{topRun.rule}</b> · {fmtCompact(topRun.m?.views ?? topRun.m?.reach)} {topRun.m?.views != null ? t("dilihat") : t("jangkauan")} · {fmtDay(topRun.dateWib)}</span>
                   </div>
                 )}
               </>
@@ -295,8 +303,8 @@ const METRIC_COLS = [
   { k: "reach", label: "Jangkauan", icon: (s) => <Icons.user size={s} /> },
   { k: "likes", label: "Suka", icon: (s) => <Icons.heart size={s} /> },
   { k: "comments", label: "Komentar", icon: (s) => <Icons.comment size={s} /> },
-  { k: "shares", label: "Share", icon: (s) => <Icons.send size={s} /> },
-  { k: "saves", label: "Simpan", icon: (s) => <Icons.bookmark size={s} /> },
+  { k: "shares", label: "Dibagikan", icon: (s) => <Icons.send size={s} /> },
+  { k: "saves", label: "Disimpan", icon: (s) => <Icons.bookmark size={s} /> },
 ];
 
 function PerContent({ runs, isMobile }) {

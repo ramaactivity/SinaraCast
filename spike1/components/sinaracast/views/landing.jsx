@@ -83,7 +83,7 @@ export function Landing({ onMasuk }) {
         <header className="lp-nav" data-nav>
           <Logo size={34} />
           <div className="lp-nav-act">
-            <a href="#lp-how" onClick={(e) => { e.preventDefault(); goTo("#lp-how"); }} className="lp-navlink">{t("Cara kerja")}</a>
+            <a href="#lp-how" onClick={(e) => { e.preventDefault(); goTo("#lp-how"); }} className="lp-navlink lp-navlink-hide">{t("Cara kerja")}</a>
             <a href="#lp-faq" onClick={(e) => { e.preventDefault(); goTo("#lp-faq"); }} className="lp-navlink lp-navlink-hide">{t("FAQ")}</a>
             <LangSwitch size="sm" />
             <Button variant="amber" size="sm" onClick={onMasuk} icon={<Icons.user size={15} sw={2} />}>{t("Masuk")}</Button>
@@ -301,7 +301,6 @@ export function Landing({ onMasuk }) {
             <div className="lp-foot-col">
               <div className="lp-foot-h">{t("Perusahaan")}</div>
               <a className="lp-foot-a" href="/about">{t("Tentang")}</a>
-              <a className="lp-foot-a" href="mailto:support@[domainanda].com">{t("Kontak")}</a>
             </div>
           </div>
           <div className="lp-foot-base">{t("© 2026 SinaraCast · Indonesia")}</div>
@@ -320,7 +319,7 @@ const CSS = `
 /* nav */
 .lp-nav { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between; padding: calc(14px + env(safe-area-inset-top)) 6px 12px; transition: background .25s, box-shadow .25s, padding .25s; }
 .lp-nav-solid { background: rgba(255,255,255,.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: var(--shadow-sm); padding: calc(9px + env(safe-area-inset-top)) 18px 9px; margin: 0 -14px; border-radius: 0 0 16px 16px; }
-.lp-nav-act { display: flex; align-items: center; gap: 18px; }
+.lp-nav-act { display: flex; align-items: center; gap: 12px; }
 .lp-navlink { font-family: ${F}; font-weight: 600; font-size: 13.5px; color: var(--ink-500); transition: color .15s; }
 .lp-navlink:hover { color: var(--ink-900); }
 .lp-navlink-hide { display: none; }
@@ -463,6 +462,7 @@ const CSS = `
 @media (min-width: 880px) {
   .lp-wrap { padding: 0 44px; }
   .lp-navlink-hide { display: inline; }
+  .lp-nav-act { gap: 18px; }
   .lp-hero { grid-template-columns: 1.08fr .92fr; gap: 50px; padding: 44px 6px 40px; }
   .lp-hero-art { min-height: 360px; }
   .lp-hero-photo { width: 210px; height: 262px; left: 0; top: 4px; }

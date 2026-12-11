@@ -118,11 +118,9 @@ export function ConnectionsView() {
 
   const connectedCt = channels.filter(c => c.status === "Connected").length;
   const META_STEPS = [
-    { t: t("Akun developer Meta dibuat"), done: channels.length > 0 },
-    { t: t("Aplikasi dalam Development Mode"), done: channels.length > 0 },
-    { t: t("IG diubah ke Business + Page tersambung"), done: channels.length > 0 },
+    { t: t("Instagram sudah akun Profesional"), done: channels.length > 0 },
     { t: t("Akun terhubung ({0})", [connectedCt]), done: connectedCt > 0 },
-    { t: t("Alert Telegram tersambung"), done: !!app.settings.telegram.connected },
+    { t: t("Pemberitahuan Telegram tersambung"), done: !!app.settings.telegram.connected },
   ];
 
   const nameOf = (c) => acctStyle(c).name;
@@ -358,8 +356,8 @@ function AccountRenameModal({ c, onClose }) {
       <div style={{ padding: 24 }}>
         <SectionTitle sub={t("Ubah nama tampilan akun")}>{t("Identitas akun")}</SectionTitle>
         <div style={{ display: "flex", justifyContent: "center", marginBottom: 18 }}><BrandAvatar brand={acctStyle(c)} src={c.avatarUrl} size={64} ring /></div>
-        <Field label={t("Nama akun")}><Input value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === "Enter") save(); }} /></Field>
-        <Field label={t("Handle")} style={{ marginTop: 14 }}><Input value={c.handle} icon={<Icons.connections size={17} />} readOnly /></Field>
+        <Field label={t("Nama tampilan")}><Input value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === "Enter") save(); }} /></Field>
+        <Field label={t("Nama akun (@)")} style={{ marginTop: 14 }}><Input value={c.handle} icon={<Icons.connections size={17} />} readOnly /></Field>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 22 }}>
           <Button variant="secondary" onClick={onClose}>{t("Batal")}</Button>
           <Button variant="primary" icon={<Icons.check size={17} />} disabled={!name.trim()} onClick={save}>{t("Simpan")}</Button>
@@ -379,7 +377,7 @@ function NameModal({ cfg, onClose, onSave }) {
   return (
     <Modal open={!!cfg} onClose={onClose} width={420}>
       <div style={{ padding: 24 }}>
-        <SectionTitle sub={isRename ? t("Ubah nama brand") : t("Buat workspace brand baru")}>{isRename ? t("Ubah brand") : t("Brand baru")}</SectionTitle>
+        <SectionTitle sub={isRename ? t("Ubah nama brand") : t("Buat brand baru")}>{isRename ? t("Ubah brand") : t("Brand baru")}</SectionTitle>
         <Field label={t("Nama brand")}><Input autoFocus value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === "Enter") save(); }} placeholder={t("mis. Mahakan Coffee")} /></Field>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 22 }}>
           <Button variant="secondary" onClick={onClose}>{t("Batal")}</Button>

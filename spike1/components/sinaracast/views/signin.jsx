@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import { Icons } from "../icons";
-import { Button, Input, Field, Spinner } from "../ui";
+import { Button, Input, Field, Spinner, humanError } from "../ui";
 import { supabase } from "../supabaseClient";
 import { t } from "../i18n";
 const { useState: uSi } = React;
@@ -16,17 +16,22 @@ export function SignInView({ onBack }) {
   const [email, setEmail] = uSi("");
   const [code, setCode] = uSi("");
   const [err, setErr] = uSi("");
+  const [resent, setResent] = uSi(""); // "" | sending | done — resend stays on the code screen
 
-  const submit = async () => {
-    if (!/^\S+@\S+\.\S+$/.test(email)) { setErr(t("Masukkan email yang valid.")); return; }
-    setErr(""); setStage("sending"); setCode("");
+  const submit = async (resend) => {
+    resend = resend === true; // onClick passes an event
+    const addr = email.trim(); // pasted/autofilled emails often carry a space
+    if (!/^\S+@\S+\.\S+$/.test(addr)) { setErr(t("Masukkan email yang valid.")); return; }
+    if (addr !== email) setEmail(addr);
+    setErr("");
+    if (resend) setResent("sending"); else { setStage("sending"); setCode(""); }
     const { error } = await supabase.auth.signInWithOtp({
-      email,
+      email: addr,
       options: { emailRedirectTo: typeof window !== "undefined" ? window.location.origin : undefined },
     });
     // Pendaftaran baru ditutup: email yang belum terdaftar ditolak Supabase dengan pesan Inggris.
-    if (error) { setErr(/signups? not allowed/i.test(error.message) ? t("Email ini belum terdaftar di SinaraCast.") : error.message); setStage("form"); return; }
-    setStage("sent");
+    if (error) { setErr(/signups? not allowed/i.test(error.message) ? t("Email ini belum terdaftar di SinaraCast.") : humanError(error)); setResent(""); if (!resend) setStage("form"); return; }
+    if (resend) setResent("done"); else setStage("sent");
   };
 
   const verify = async () => {
@@ -34,7 +39,7 @@ export function SignInView({ onBack }) {
     if (!/^\d{6}$/.test(digits)) { setErr(t("Masukkan 6 digit kode dari email.")); return; }
     setErr(""); setStage("verifying");
     const { error } = await supabase.auth.verifyOtp({ email, token: digits, type: "email" });
-    if (error) { setErr(error.message || "Kode salah atau kedaluwarsa."); setStage("sent"); return; }
+    if (error) { setErr(humanError(error) || t("Kode salah atau kedaluwarsa.")); setStage("sent"); return; }
     // success → onAuthStateChange in SinaraCast picks up the session and loads the app
   };
 
@@ -88,8 +93,8 @@ export function SignInView({ onBack }) {
                 <span>{t("Jangan berikan kode ini ke siapa pun. SinaraCast tidak pernah meminta kode lewat chat, telepon, atau DM. Pastikan alamat di browser adalah")} <b>sinara-cast.vercel.app</b>.</span>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", marginTop: 14 }}>
-                <button onClick={() => { setStage("form"); setErr(""); }} style={{ background: "none", border: "none", cursor: "pointer", fontFamily: FSi, fontSize: 12.5, color: "var(--ink-500)", fontWeight: 600 }}>{t("← Ganti email")}</button>
-                <button onClick={submit} disabled={busy} style={{ background: "none", border: "none", cursor: busy ? "default" : "pointer", fontFamily: FSi, fontSize: 12.5, color: "var(--primary-500)", fontWeight: 600 }}>{t("Kirim ulang kode")}</button>
+                <button onClick={() => { setStage("form"); setErr(""); setResent(""); }} style={{ background: "none", border: "none", cursor: "pointer", padding: "12px 4px", fontFamily: FSi, fontSize: 12.5, color: "var(--ink-500)", fontWeight: 600 }}>{t("← Ganti email")}</button>
+                <button onClick={() => submit(true)} disabled={busy || resent === "sending"} style={{ background: "none", border: "none", cursor: busy ? "default" : "pointer", padding: "12px 4px", fontFamily: FSi, fontSize: 12.5, color: resent === "done" ? "var(--green-500)" : "var(--primary-500)", fontWeight: 600 }}>{resent === "sending" ? t("Mengirim…") : resent === "done" ? t("Kode baru sudah dikirim") : t("Kirim ulang kode")}</button>
               </div>
             </div>
           )}
