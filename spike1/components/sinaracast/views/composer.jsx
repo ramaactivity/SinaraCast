@@ -580,7 +580,8 @@ export function ComposerView() {
   // a count) so a 7-day run doesn't swallow the whole list.
   const myPosts = (() => {
     const rows = app.oneoffs
-      .filter((o) => o.ch === channel.id && o.id !== postId)
+      // published ones live in Kalender/Riwayat; this list is what still needs you (drafts, upcoming, failed)
+      .filter((o) => o.ch === channel.id && o.id !== postId && o.status !== "Published")
       .map((o) => ({ ...o, _key: `${o.ym}-${pad(o.day)} ${o.time}` }))
       .sort((a, b) => a._key.localeCompare(b._key));
     const bySeries = new Map();
@@ -854,7 +855,7 @@ export function ComposerView() {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <span style={{ fontFamily: FCo, fontWeight: 600, fontSize: 13, color: "var(--ink-900)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{o.title}</span>
-                    <span style={{ fontFamily: FCo, fontSize: 9.5, fontWeight: 600, color: b.accent, background: b.soft, padding: "1px 7px", borderRadius: 999, flex: "0 0 auto" }}>{o.type} {o.seriesCount > 1 ? t("· {0} tanggal", [o.seriesCount]) : t("· sekali")}</span>
+                    {(o.title !== o.type || o.seriesCount > 1) && <span style={{ fontFamily: FCo, fontSize: 9.5, fontWeight: 600, color: b.accent, background: b.soft, padding: "1px 7px", borderRadius: 999, flex: "0 0 auto" }}>{o.title !== o.type ? o.type : ""}{o.title !== o.type && o.seriesCount > 1 ? " · " : ""}{o.seriesCount > 1 ? t("{0} tanggal", [o.seriesCount]) : ""}</span>}
                   </div>
                   <div style={{ fontFamily: FCo, fontSize: 11.5, color: "var(--ink-400)", marginTop: 2 }}>{fmtDateID(`${o.ym}-${pad(o.day)}`)} · {o.time} WIB</div>
                 </div>

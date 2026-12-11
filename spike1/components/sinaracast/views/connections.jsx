@@ -159,7 +159,8 @@ export function ConnectionsView() {
     const pick = (fn) => () => { setOpenMenu(null); fn(); };
     const dot = <span style={{ color: "var(--ink-300)" }}>·</span>;
     return (
-      <div style={{ borderTop: "1px solid var(--line-soft)", padding: app.isMobile ? "14px 14px" : "14px 18px", display: "flex", gap: 12, alignItems: "flex-start" }}>
+      <div style={{ borderTop: "1px solid var(--line-soft)", padding: app.isMobile ? "14px 14px" : "14px 18px" }}>
+      <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
         <BrandAvatar brand={b} src={c.avatarUrl} size={40} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
@@ -185,7 +186,6 @@ export function ConnectionsView() {
                 : <span style={{ color: "var(--ink-400)" }}>{t("Izin belum tercatat. Sambungkan ulang untuk melihatnya.")}</span>}
             </div>
           )}
-          {c.status === "Needs reconnect" && <div style={{ marginTop: 10, background: "var(--danger-bg)", borderRadius: 10, padding: "8px 11px", fontFamily: FC, fontSize: 11.5, color: "var(--danger)", display: "flex", gap: 8 }}><Icons.alert size={15} style={{ flex: "0 0 auto" }} />{t("Koneksi ke")} {PLAT[c.platform]?.l || c.platform} {t("putus. Posting dihentikan sampai disambungkan kembali.")}</div>}
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center", flex: "0 0 auto" }}>
           {broken
@@ -206,6 +206,8 @@ export function ConnectionsView() {
             )}
           </div>
         </div>
+      </div>
+      {c.status === "Needs reconnect" && <div style={{ marginTop: 10, marginLeft: app.isMobile ? 0 : 52, background: "var(--danger-bg)", borderRadius: 10, padding: "8px 11px", fontFamily: FC, fontSize: 11.5, color: "var(--danger)", display: "flex", gap: 8 }}><Icons.alert size={15} style={{ flex: "0 0 auto" }} />{t("Koneksi ke")} {PLAT[c.platform]?.l || c.platform} {t("putus. Posting dihentikan sampai disambungkan kembali.")}</div>}
       </div>
     );
   };

@@ -326,7 +326,8 @@ export function CalendarView() {
   );
 
   const gridBody = (
-    <div style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "repeat(7, minmax(0,1fr))", gridTemplateRows: `auto repeat(${rows}, minmax(0,1fr))`, gap: 8 }}>
+    // rows never shrink below what a day number + 2 pills need; on short screens the grid scrolls instead of clipping the posts away
+    <div className="sc-scroll" style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "grid", gridTemplateColumns: "repeat(7, minmax(0,1fr))", gridTemplateRows: `auto repeat(${rows}, minmax(${mode === "week" ? 0 : 88}px,1fr))`, gap: 8 }}>
       {DOW.map((d, di) => <div key={d} style={{ textAlign: "center", fontFamily: FCa, fontSize: 10.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: di >= 5 ? "var(--ink-300)" : "var(--ink-400)", paddingBottom: 6 }}>{d}</div>)}
       {cells.map((c, idx) => {
         if (c.type === "empty") return <div key={"e" + idx} />;
@@ -347,7 +348,7 @@ export function CalendarView() {
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, flex: "0 0 auto", minWidth: 0 }}>
               {isToday
                 ? <span style={{ minWidth: 23, height: 23, padding: "0 6px", borderRadius: 8, background: "var(--primary-grad)", color: "#fff", display: "inline-grid", placeItems: "center", fontFamily: FCa, fontWeight: 700, fontSize: 12, boxShadow: "var(--shadow-primary)" }}>{pad2(day)}</span>
-                : <span style={{ fontFamily: FCa, fontSize: 12.5, fontWeight: 600, color: weekend ? "var(--ink-300)" : "var(--ink-500)" }}>{pad2(day)}</span>}
+                : <span style={{ fontFamily: FCa, fontSize: 12.5, fontWeight: 600, color: weekend ? "var(--ink-400)" : "var(--ink-500)" }}>{pad2(day)}</span>}
               {specialByDay[day] && (
                 <span title={specialByDay[day].map((s) => s.name).join(" · ")} style={{ display: "inline-flex", alignItems: "center", gap: 4, minWidth: 0, background: "var(--primary-100)", color: "#E0922A", borderRadius: 999, padding: "2px 7px", fontFamily: FCa, fontSize: 9.5, fontWeight: 700 }}>
                   <Icons.sun size={10} style={{ flex: "0 0 auto" }} />
@@ -481,7 +482,7 @@ function SummaryRail({ compact, monthLabel, total, byStatus, byPlatform, digest,
       {total === 0 ? (
         <div style={{ fontFamily: FCa, fontSize: 12.5, color: "var(--ink-400)", marginTop: 14, lineHeight: 1.5 }}>
           {t("Belum ada konten terencana.")}
-          <Button size="sm" variant="amber" full style={{ marginTop: 10 }} icon={<Icons.plus size={15} sw={2} />} onClick={onCreate}>{t("Buat konten")}</Button>
+          <Button size="sm" variant="secondary" full style={{ marginTop: 10 }} icon={<Icons.plus size={15} sw={2} />} onClick={onCreate}>{t("Rencanakan konten")}</Button>
         </div>
       ) : (
         <>

@@ -357,7 +357,7 @@ export const EN = {
 
   // ---------- create post: dates ----------
   "{0} tanggal dipilih": "{0} date selected|{0} dates selected",
-  "· {0} tanggal": "· {0} date|· {0} dates",
+  "{0} tanggal": "{0} date|{0} dates",
   "{0} tanggal dihapus": "{0} date deleted|{0} dates deleted",
   "Jadwalkan {0} tanggal": "Schedule {0} date|Schedule {0} dates",
   "Dijadwalkan di {0} tanggal, jam {1} WIB": "Scheduled on {0} date at {1} WIB|Scheduled on {0} dates at {1} WIB",
@@ -433,7 +433,6 @@ export const EN = {
   "Postingan kamu": "Your posts",
   "Belum ada draf atau postingan terjadwal untuk akun ini. Yang kamu buat di atas akan muncul di sini.":
     "No drafts or scheduled posts for this account yet. Whatever you create above shows up here.",
-  "· sekali": "· one-off",
   "Unggah gambar": "Upload image",
   "Unggah gambar dulu": "Upload an image first",
   "caption kamu…": "your caption…",
@@ -783,8 +782,7 @@ export const EN = {
   "{0} · postingan akun brand ini · WIB": "{0} · posts from this brand's accounts · WIB",
   "Belum ada riwayat": "No history yet",
   "Postingan akan muncul di sini setelah jadwal berjalan atau kamu terbitkan manual.": "Posts show up here once a schedule runs or you publish one manually.",
-  "JADWAL · AKUN": "SCHEDULE · ACCOUNT",
-  "WAKTU (WIB)": "TIME (WIB)",
+  "POSTINGAN": "POST",
   "METRIK": "METRICS", "STATUS": "STATUS",
   "Jadwal untuk postingan ini sudah tidak ada": "The schedule for this post no longer exists",
   "tidak tersedia": "not available",
@@ -1152,7 +1150,7 @@ export const EN = {
   "Video bukan 9:16. Instagram akan menyesuaikan (tambah bilah hitam)": "Video isn't 9:16. Instagram will adjust it (adds black bars)",
   "Video bukan 9:16. TikTok mungkin menyesuaikan": "Video isn't 9:16. TikTok may adjust it",
   "Terlewat": "Missed",
-  "BUAT": "CREATE", "RENCANA": "PLAN", "HASIL": "RESULTS",
+  "BUAT": "CREATE", "RENCANA": "PLAN", "HASIL": "RESULTS", "KELOLA": "MANAGE",
   "Atur hari ini": "Adjust today", "Contoh": "Sample",
   "Detail lainnya: strategi, papan visual, tautan produksi": "More details: strategy, visual board, production links",
   "Isian yang belum disimpan akan hilang.": "Unsaved changes will be lost.",

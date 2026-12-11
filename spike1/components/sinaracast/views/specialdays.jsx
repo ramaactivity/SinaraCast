@@ -116,9 +116,10 @@ export function SpecialDaysView() {
           {/* add your own */}
           <Panel>
             <SectionTitle sub={t("Hari yang belum tercantum bisa kamu tambahkan sendiri.")}>{t("Tambah hari spesial")}</SectionTitle>
-            <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "1fr" : "170px minmax(0,1fr) 150px auto", gap: 12, alignItems: "end" }}>
+            {/* name gets its own row: the panel is only ~360px wide next to the countdown card */}
+            <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "1fr" : "minmax(0,1fr) minmax(0,1fr) auto", gap: 12, alignItems: "end" }}>
+              <Field label={t("Nama hari")} style={app.isMobile ? undefined : { gridColumn: "1 / -1" }}><Input placeholder={t("cth. Ulang tahun brand, Hari Kopi")} value={name} onChange={(e) => setName(e.target.value)} /></Field>
               <Field label={t("Tanggal")}><DateField value={date} onChange={setDate} /></Field>
-              <Field label={t("Nama hari")}><Input placeholder={t("cth. Ulang tahun brand, Hari Kopi")} value={name} onChange={(e) => setName(e.target.value)} /></Field>
               <Field label={t("Kategori")}><Select options={KATEGORI} value={cat} onChange={setCat} /></Field>
               <Button variant="amber" icon={busy ? <Spinner size={15} /> : <Icons.plus size={16} sw={2} />} disabled={busy} onClick={add} style={{ height: 46 }}>{t("Tambah")}</Button>
             </div>

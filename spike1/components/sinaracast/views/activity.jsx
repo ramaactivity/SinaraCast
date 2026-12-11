@@ -43,7 +43,7 @@ export function ActivityView() {
       <Topbar title={t("Riwayat")} sub={t("{0} · postingan akun brand ini · WIB", [app.activeBrand?.name || t("Semua")])}
         right={brandAccts.length > 1 ? <Segmented options={filters} value={filter} onChange={setFilter} /> : null} />
 
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 300px", gap: 18, alignItems: "start" }}>
+      <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "minmax(0,1fr)" : "minmax(0,1fr) 280px", gap: 18, alignItems: "start" }}>
         <Panel flush style={{ overflow: "hidden" }}>
           {phase === "loading" && <div style={{ padding: 20 }}>{[0,1,2,3,4].map(i => <div key={i} style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px 0", borderBottom: "1px solid var(--line)" }}><Skeleton w={34} h={48} r={9} /><div style={{ flex: 1 }}><Skeleton w="30%" h={14} /><div style={{ height: 7 }} /><Skeleton w="50%" h={11} /></div><Skeleton w={80} h={24} r={999} /></div>)}</div>}
 
@@ -52,8 +52,8 @@ export function ActivityView() {
           {phase === "ready" && runs.length > 0 && (
             <div>
               {!app.isMobile && (
-              <div style={{ display: "grid", gridTemplateColumns: "48px minmax(0,1fr) 150px 140px 110px", gap: 12, padding: "14px 20px", borderBottom: "1px solid var(--line)", fontFamily: FA, fontSize: 10.5, fontWeight: 600, letterSpacing: ".06em", color: "var(--ink-400)" }}>
-                <span></span><span>{t("JADWAL · AKUN")}</span><span>{t("WAKTU (WIB)")}</span><span>{t("METRIK")}</span><span style={{ textAlign: "right" }}>{t("STATUS")}</span>
+              <div style={{ display: "grid", gridTemplateColumns: "48px minmax(0,1fr) 130px 96px", gap: 12, padding: "14px 20px", borderBottom: "1px solid var(--line)", fontFamily: FA, fontSize: 10.5, fontWeight: 600, letterSpacing: ".06em", color: "var(--ink-400)" }}>
+                <span></span><span>{t("POSTINGAN")}</span><span>{t("METRIK")}</span><span style={{ textAlign: "right" }}>{t("STATUS")}</span>
               </div>
               )}
               {runs.map(r => {
@@ -61,7 +61,7 @@ export function ActivityView() {
                 const tfull = r.actual !== "—" ? r.actual : r.sched;
                 const tstr = tfull.split(", ")[1] || tfull;
                 return (
-                  <div key={r.id} onClick={() => setOpen(r.id)} style={{ display: "grid", gridTemplateColumns: app.isMobile ? "40px minmax(0,1fr) auto" : "48px minmax(0,1fr) 150px 140px 110px", gap: 12, padding: app.isMobile ? "12px 16px" : "13px 20px", borderBottom: "1px solid var(--line)", cursor: "pointer", alignItems: "center", transition: "background .12s" }}
+                  <div key={r.id} onClick={() => setOpen(r.id)} style={{ display: "grid", gridTemplateColumns: app.isMobile ? "40px minmax(0,1fr) auto" : "48px minmax(0,1fr) 130px 96px", gap: 12, padding: app.isMobile ? "12px 16px" : "13px 20px", borderBottom: "1px solid var(--line)", cursor: "pointer", alignItems: "center", transition: "background .12s" }}
                     onMouseEnter={e => e.currentTarget.style.background = "rgba(140,144,158,.06)"} onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
                     <MediaThumb seed={r.img} src={r.thumbUrl} w={34} />
                     <div style={{ minWidth: 0 }}>
@@ -70,10 +70,9 @@ export function ActivityView() {
                         <span style={{ fontFamily: FA, fontSize: 10, fontWeight: 600, color: b.accent, background: b.soft, padding: "1px 7px", borderRadius: 999 }}>{t(TRIGGER[r.trigger])}</span>
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 3, fontFamily: FA, fontSize: 11.5, color: "var(--ink-400)", flexWrap: "wrap" }}>
-                        <BrandAvatar brand={b} size={14} />{b.name}{app.isMobile && <span>· {tstr} WIB</span>}{r.fail ? <span style={{ color: r.status === "Skipped" ? "var(--ink-500)" : "var(--danger)" }}>· {r.fail}</span> : null}
+                        <BrandAvatar brand={b} size={14} />{b.name}<span style={{ fontVariantNumeric: "tabular-nums" }}>· {app.isMobile ? tstr : tfull} WIB</span>{r.fail ? <span style={{ color: r.status === "Skipped" ? "var(--ink-500)" : "var(--danger)" }}>· {r.fail}</span> : null}
                       </div>
                     </div>
-                    {!app.isMobile && <span style={{ fontFamily: FA, fontSize: 12, color: "var(--ink-500)", fontVariantNumeric: "tabular-nums" }}>{tfull}</span>}
                     {!app.isMobile && <RunMetrics r={r} />}
                     <div style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "flex-end" }}>
                       {(r.status === "Failed" || r.status === "Missed") && r.ruleId && <IconButton size={30} icon={<Icons.retry size={15} />} tone="green" tip={t("Coba lagi")} onClick={e => { e.stopPropagation(); const rule = app.rules.find(x => x.id === r.ruleId); rule ? app.postNow(rule) : app.toast(t("Jadwal untuk postingan ini sudah tidak ada"), "error"); }} />}

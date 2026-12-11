@@ -31,7 +31,7 @@ const NAV_GROUPS = [
     { id: "ringkasan", label: "Ringkasan", icon: "sparkle" },
     { id: "activity", label: "Riwayat", icon: "activity" },
   ] },
-  { label: "AKUN", items: [
+  { label: "KELOLA", items: [
     { id: "connections", label: "Manajemen Akun", icon: "connections" },
   ] },
 ];
@@ -192,7 +192,8 @@ export function Sidebar({ mobile, open, onClose }) {
       </div>
 
       {/* nav */}
-      <nav style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+      {/* nav scrolls on short screens so Pengaturan + profile below stay reachable */}
+      <nav className="sc-scroll" style={{ display: "flex", flexDirection: "column", gap: 2, flex: "1 1 0", minHeight: 0, overflowY: "auto", margin: "0 -6px", padding: "0 6px 8px" }}>
         {NAV_GROUPS.map((g, gi) => (
           <React.Fragment key={g.label}>
             <div style={{ fontFamily: FS, fontSize: 10, fontWeight: 600, letterSpacing: ".1em", color: "var(--ink-400)", padding: `${gi ? 10 : 0}px 12px 5px` }}>{t(g.label)}</div>
@@ -201,7 +202,7 @@ export function Sidebar({ mobile, open, onClose }) {
         ))}
       </nav>
 
-      <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ marginTop: "auto", paddingTop: 8, display: "flex", flexDirection: "column", gap: 10 }}>
         {/* pause-all status */}
         {app.pauseAll && (
           <div style={{ background: "var(--st-paused-bg)", borderRadius: 14, padding: "11px 13px", display: "flex", alignItems: "center", gap: 9 }}>

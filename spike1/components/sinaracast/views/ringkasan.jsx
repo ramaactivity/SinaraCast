@@ -79,7 +79,7 @@ export function RingkasanView() {
   React.useEffect(() => { setMonth("all"); }, [app.brand]);
 
   // All-time totals come from the DB aggregate; the loaded runs only cover the latest 150 rows.
-  const acctKey = accounts.map(a => a.id).sort().join(",");
+  const acctKey = accounts.map(a => a._id).filter(Boolean).sort().join(","); // _id = channel uuid (a.id is the slug)
   const [stats, setStats] = uRk(null); // null = loading, { rows } | { error }
   React.useEffect(() => {
     let live = true; setStats(null);
