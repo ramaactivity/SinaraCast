@@ -134,7 +134,7 @@ export async function POST(request) {
 
   // eligible channels (connected, not paused, not archived) + owners not globally paused
   const { data: channels = [] } = await svc.from("channel")
-    .select("id, owner_id, slug, ig_user_id, access_token, token_status, paused, archived_at")
+    .select("id, owner_id, slug, handle, ig_user_id, access_token, token_status, paused, archived_at")
     .eq("platform", "instagram") // recurring IG engine ignores TikTok channels
     .eq("token_status", "connected").eq("paused", false).is("archived_at", null);
 
@@ -311,7 +311,7 @@ export async function POST(request) {
     try {
       const { data: orphans = [] } = await svc.from("scheduled_post")
         .select("id, channel_id, post_type, channel!inner(owner_id, handle, slug, platform, token_status, paused, archived_at)")
-        .eq("status", "scheduled").lte("scheduled_at", new Date().toISOString())
+        .eq("status", "scheduled").lte("scheduled_at", new Date().toISOString()).eq("manual_post", false)
         .eq("channel.token_status", "needs_reconnect").eq("channel.paused", false).is("channel.archived_at", null);
       const ownersOf = [...new Set((orphans || []).map((p) => p.channel.owner_id))];
       const { data: libur = [] } = ownersOf.length ? await svc.from("app_settings").select("owner_id").in("owner_id", ownersOf).eq("pause_all", true) : { data: [] };
@@ -354,6 +354,27 @@ export async function POST(request) {
         oneoffs.push({ oneoff: post.id, type: post.post_type, channel: channel.slug, ok: false, error: String(e?.message || e) });
       }
     }
+  }
+
+  // ---- manual Stories on an Instagram account that is not connected right now: they
+  // only need Telegram, so send the reminder anyway instead of leaving them stuck.
+  // (Connected accounts go through the loop above.) Mode Libur still holds them. ----
+  if (due("due_posts") && !overBudget()) {
+    try {
+      const { data: manual = [] } = await svc.from("scheduled_post")
+        .select("id, channel_id, caption, channel!inner(id, owner_id, slug, handle, token_status, paused, archived_at)")
+        .eq("status", "scheduled").eq("manual_post", true).lte("scheduled_at", new Date().toISOString())
+        .neq("channel.token_status", "connected").eq("channel.paused", false).is("channel.archived_at", null);
+      const ownersOf = [...new Set((manual || []).map((p) => p.channel.owner_id))];
+      const { data: libur = [] } = ownersOf.length ? await svc.from("app_settings").select("owner_id").in("owner_id", ownersOf).eq("pause_all", true) : { data: [] };
+      const onHold = new Set((libur || []).map((x) => x.owner_id));
+      for (const post of manual || []) {
+        if (overBudget()) break;
+        if (onHold.has(post.channel.owner_id)) continue;
+        const res = await remindStoryOneoff(svc, { channel: post.channel, post });
+        if (!res.skipped) oneoffs.push({ oneoff: post.id, type: "story", channel: post.channel.slug, ok: res.ok, error: res.error });
+      }
+    } catch (_) { /* best-effort; the next tick retries */ }
   }
 
   // ---- TikTok one-off VIDEO posts due now, on eligible TikTok channels ----
