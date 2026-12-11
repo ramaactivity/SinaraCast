@@ -111,6 +111,15 @@ export function CalendarView() {
   React.useEffect(() => { setFilter(app.channel || "all"); setPlatFilter("all"); setStatFilter("all"); }, [app.brand]);
   // Follow the sidebar's account switch (same pattern as the composer/editor).
   React.useEffect(() => { if (app.channel) setFilter(app.channel); }, [app.channel]);
+  // Month cells narrower than ~84px can't fit a title (it truncated to "OP…"), so they switch to colored dots.
+  const [cellW, setCellW] = React.useState(999);
+  const roRef = React.useRef(null);
+  const gridRef = React.useCallback((el) => {
+    roRef.current?.disconnect();
+    if (!el) return;
+    roRef.current = new ResizeObserver(([e]) => setCellW(e.contentRect.width / 7));
+    roRef.current.observe(el);
+  }, []);
 
   // target month in WIB (shiftable via the prev/next nav)
   const nowWib = new Date(Date.now() + 7 * 3600 * 1000);
@@ -327,7 +336,7 @@ export function CalendarView() {
 
   const gridBody = (
     // rows never shrink below what a day number + 2 pills need; on short screens the grid scrolls instead of clipping the posts away
-    <div className="sc-scroll" style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "grid", gridTemplateColumns: "repeat(7, minmax(0,1fr))", gridTemplateRows: `auto repeat(${rows}, minmax(${mode === "week" ? 0 : 88}px,1fr))`, gap: 8 }}>
+    <div ref={gridRef} className="sc-scroll" style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "grid", gridTemplateColumns: "repeat(7, minmax(0,1fr))", gridTemplateRows: `auto repeat(${rows}, minmax(${mode === "week" ? 0 : 88}px,1fr))`, gap: 8 }}>
       {DOW.map((d, di) => <div key={d} style={{ textAlign: "center", fontFamily: FCa, fontSize: 10.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: di >= 5 ? "var(--ink-300)" : "var(--ink-400)", paddingBottom: 6 }}>{d}</div>)}
       {cells.map((c, idx) => {
         if (c.type === "empty") return <div key={"e" + idx} />;
@@ -357,8 +366,17 @@ export function CalendarView() {
               )}
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 3, minHeight: 0, overflow: "hidden" }}>
-              {items.slice(0, cap).map((it, i) => <Pill key={i} it={it} />)}
-              {items.length > cap && <span style={{ fontFamily: FCa, fontSize: 10, fontWeight: 600, color: "var(--ink-400)", paddingLeft: 6, marginTop: 1, flex: "0 0 auto" }}>+{items.length - cap} {t("lagi")}</span>}
+              {mode !== "week" && cellW < 84
+                ? <div style={{ display: "flex", flexWrap: "wrap", gap: 4, paddingLeft: 2 }}>
+                    {items.slice(0, 6).map((it, i) => {
+                      const ghost = it.kind !== "plan" && it.status === "Scheduled";
+                      const c = it.kind === "plan" ? (PLAN_ST_COLOR[it.statusKey] || "var(--st-scheduled)") : stColor(it.status).dot;
+                      return <span key={i} title={it.title} style={{ width: 8, height: 8, borderRadius: it.kind === "oneoff" ? 2 : "50%", background: ghost ? "transparent" : c, border: ghost ? `1.5px solid ${c}` : "none", boxSizing: "border-box" }} />;
+                    })}
+                    {items.length > 6 && <span style={{ fontFamily: FCa, fontSize: 10, fontWeight: 600, color: "var(--ink-400)", lineHeight: "8px" }}>+{items.length - 6}</span>}
+                  </div>
+                : items.slice(0, cap).map((it, i) => <Pill key={i} it={it} />)}
+              {!(mode !== "week" && cellW < 84) && items.length > cap && <span style={{ fontFamily: FCa, fontSize: 10, fontWeight: 600, color: "var(--ink-400)", paddingLeft: 6, marginTop: 1, flex: "0 0 auto" }}>+{items.length - cap} {t("lagi")}</span>}
             </div>
           </button>
         );

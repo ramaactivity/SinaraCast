@@ -61,7 +61,7 @@ export function ActivityView() {
                 const tfull = r.actual !== "—" ? r.actual : r.sched;
                 const tstr = tfull.split(", ")[1] || tfull;
                 return (
-                  <div key={r.id} onClick={() => setOpen(r.id)} style={{ display: "grid", gridTemplateColumns: app.isMobile ? "40px minmax(0,1fr) auto" : "48px minmax(0,1fr) 130px 96px", gap: 12, padding: app.isMobile ? "12px 16px" : "13px 20px", borderBottom: "1px solid var(--line)", cursor: "pointer", alignItems: "center", transition: "background .12s" }}
+                  <div key={r.id} onClick={() => setOpen(r.id)} style={{ display: "grid", gridTemplateColumns: app.isMobile ? "40px 1fr auto" : "48px minmax(0,1fr) 130px 96px", gap: 12, padding: app.isMobile ? "12px 16px" : "13px 20px", borderBottom: "1px solid var(--line)", cursor: "pointer", alignItems: "center", transition: "background .12s" }}
                     onMouseEnter={e => e.currentTarget.style.background = "rgba(140,144,158,.06)"} onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
                     <MediaThumb seed={r.img} src={r.thumbUrl} w={34} />
                     <div style={{ minWidth: 0 }}>
