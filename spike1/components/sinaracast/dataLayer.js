@@ -161,7 +161,7 @@ export async function loadAll() {
     supabase.from("pool_image").select("id, pool_id, used_in_cycle, storage_path, position, bytes").order("position"),
     supabase.from("media_asset").select("id, channel_id, storage_path, tag, created_at").order("created_at", { ascending: false }),
     supabase.from("post_run").select("id, channel_id, rule_id, scheduled_post_id, pool_role, image_id, status, trigger, scheduled_at, published_at, permalink, fail_reason, created_at, m_views, m_reach, m_likes, m_comments, m_shares, m_saves, m_replies, metrics_pulled_at").order("created_at", { ascending: false }).limit(150),
-    supabase.from("scheduled_post").select("id, channel_id, post_type, caption, scheduled_at, status, series_id, manual_post").not("scheduled_at", "is", null),
+    supabase.from("scheduled_post").select("id, channel_id, post_type, caption, scheduled_at, status, series_id, manual_post, manual_posted_at").not("scheduled_at", "is", null),
     supabase.from("notification").select("id, channel_id, type, title, body, run_id, read, created_at").order("created_at", { ascending: false }).limit(50),
     supabase.from("app_settings").select("*").maybeSingle(),
     supabase.from("app_user").select("*").maybeSingle(),
@@ -340,8 +340,9 @@ export async function loadAll() {
       title: s.caption ? s.caption.slice(0, 40) : (s.post_type === "feed" ? "Feed post" : s.post_type === "tiktok_video" ? "Video TikTok" : s.post_type === "threads" ? "Threads" : "Story"),
       caption: s.caption || "",
       time: `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`,
-      // A manual Story is "done" once its Telegram reminder went out; say so honestly.
-      status: s.manual_post && s.status === "published" ? "Reminded" : (SCHED_STATUS[s.status] || "Scheduled"),
+      // A manual Story is only "Terbit" once the owner tapped "Sudah diposting" in Telegram;
+      // before that the reminder went out but nobody confirmed the post.
+      status: s.manual_post && s.status === "published" && !s.manual_posted_at ? "Reminded" : (SCHED_STATUS[s.status] || "Scheduled"),
     };
   });
 

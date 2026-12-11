@@ -32,7 +32,7 @@ function fakeSvc(rows) {
       return { data: rows[table] ?? null };
     };
     const b = {
-      select: () => b, eq: () => b, in: () => b, order: () => b, limit: () => b,
+      select: () => b, eq: () => b, in: () => b, order: () => b, limit: () => b, is: () => b, neq: () => b,
       update: (p) => { q.op = "update"; q.payload = p; return b; },
       insert: (p) => { q.op = "insert"; q.payload = p; return b; },
       single: async () => answer(), maybeSingle: async () => answer(),
@@ -51,8 +51,10 @@ test("manual Story: file goes to Telegram, post marked done, never published to 
 
   const real = globalThis.fetch;
   const calls = [];
-  globalThis.fetch = async (url) => {
+  let sentForm = null;
+  globalThis.fetch = async (url, init) => {
     calls.push(String(url));
+    if (String(url).endsWith("/sendDocument")) sentForm = init.body;
     if (String(url).includes("api.telegram.org")) return { json: async () => ({ ok: true }) };
     return { ok: true, headers: new Headers({ "content-length": "3" }), arrayBuffer: async () => new ArrayBuffer(3) };
   };
@@ -68,6 +70,7 @@ test("manual Story: file goes to Telegram, post marked done, never published to 
     const res = await remindStoryOneoff(svc, { channel, post });
     assert.deepEqual(res, { ok: true, sentFile: true });
     assert.ok(calls.some((u) => u.endsWith("/sendDocument")));
+    assert.equal(JSON.parse(sentForm.get("reply_markup")).inline_keyboard[0][0].callback_data, "posted:p");
     assert.ok(!calls.some((u) => u.includes("graph.instagram.com")));
     assert.ok(svc.writes.some((w) => w.table === "scheduled_post" && w.payload.status === "published"));
 
@@ -78,4 +81,19 @@ test("manual Story: file goes to Telegram, post marked done, never published to 
     assert.ok(svc2.writes.some((w) => w.table === "scheduled_post" && w.payload.status === "failed"));
     assert.ok(!svc2.writes.some((w) => w.payload?.status === "published"));
   } finally { globalThis.fetch = real; }
+});
+
+test("Sudah diposting: only the owner's linked chat can confirm, once", async () => {
+  const { markManualPosted } = await import("./publishCore.js?manual");
+  const post = { id: "p", status: "published", manual_post: true, manual_posted_at: null, channel: { owner_id: "o" } };
+  const svc = fakeSvc({ scheduled_post: post, app_settings: { telegram_chat_id: "111" } });
+  assert.deepEqual(await markManualPosted(svc, { postId: "p", chatId: 999 }), { ok: false, reason: "not_owner" });
+  assert.equal(svc.writes.length, 0);
+  assert.deepEqual(await markManualPosted(svc, { postId: "p", chatId: 111 }), { ok: true });
+  assert.ok(svc.writes.some((w) => w.table === "scheduled_post" && w.payload.manual_posted_at));
+  const again = fakeSvc({ scheduled_post: { ...post, manual_posted_at: "2026-12-11T00:00:00Z" }, app_settings: { telegram_chat_id: "111" } });
+  assert.deepEqual(await markManualPosted(again, { postId: "p", chatId: 111 }), { ok: true, already: true });
+  // An auto-published Story can't be "confirmed" through this button.
+  const auto = fakeSvc({ scheduled_post: { ...post, manual_post: false }, app_settings: { telegram_chat_id: "111" } });
+  assert.equal((await markManualPosted(auto, { postId: "p", chatId: 111 })).ok, false);
 });

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { svcClient } from "../../../../lib/publishCore";
+import { svcClient, markManualPosted, postedKeyboard } from "../../../../lib/publishCore";
 import { safeEqual } from "../../../../lib/secure";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +24,22 @@ export async function POST(request) {
     return NextResponse.json({ ok: true }); // silently ignore spoofed/unverified calls
   }
   const update = await request.json().catch(() => ({}));
+
+  // "Sudah diposting" under a manual-Story reminder.
+  const cq = update.callback_query;
+  if (cq) {
+    const postId = (cq.data || "").match(/^posted:([0-9a-f-]{36})$/)?.[1];
+    const chat = cq.message?.chat?.id;
+    const res = postId && chat ? await markManualPosted(svcClient(), { postId, chatId: chat }).catch(() => ({ ok: false })) : { ok: false };
+    const tg = (method, body) => fetch(`https://api.telegram.org/bot${TG_TOKEN}/${method}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    }).catch(() => {});
+    await tg("answerCallbackQuery", { callback_query_id: cq.id,
+      text: res.ok ? (res.already ? "Sudah tercatat sebelumnya." : "Tercatat. Di kalender Story ini jadi Terbit.") : "Postingan ini tidak ditemukan." });
+    if (res.ok && !res.already) await tg("editMessageReplyMarkup", { chat_id: chat, message_id: cq.message.message_id, reply_markup: postedKeyboard(postId, true) });
+    return NextResponse.json({ ok: true });
+  }
+
   const msg = update.message || update.edited_message;
   const text = msg?.text || "";
   const chatId = msg?.chat?.id;

@@ -624,8 +624,30 @@ export function manualStoryText(akun, note) {
   return [
     `Waktunya posting Story — ${akun}`,
     note ? `Stiker yang mau ditambah: ${note}` : null,
-    "Simpan file ini, buka Instagram → Story, pilih file-nya, tambahkan stiker, lalu bagikan.",
+    "Simpan file ini, buka Instagram → Story, pilih file-nya, tambahkan stiker, lalu bagikan. Setelah itu tekan Sudah diposting di bawah.",
   ].filter(Boolean).join("\n\n");
+}
+
+// The single button under a manual-Story reminder. After the tap it stays, relabelled,
+// so the chat itself shows the post was confirmed.
+export const postedKeyboard = (postId, done) =>
+  ({ inline_keyboard: [[{ text: done ? "✓ Tercatat sudah diposting" : "Sudah diposting", callback_data: `posted:${postId}` }]] });
+
+// Owner tapped "Sudah diposting" under a reminder. Only the owner's own linked chat
+// may confirm (the callback carries a post id, which alone proves nothing).
+// Idempotent: a second tap reports already-confirmed.
+export async function markManualPosted(svc, { postId, chatId }) {
+  const { data: post } = await svc.from("scheduled_post")
+    .select("id, status, manual_post, manual_posted_at, channel!inner(owner_id)").eq("id", postId).maybeSingle();
+  if (!post?.manual_post || post.status !== "published") return { ok: false, reason: "not_found" };
+  const { data: s } = await svc.from("app_settings").select("telegram_chat_id").eq("owner_id", post.channel.owner_id).maybeSingle();
+  if (!s?.telegram_chat_id || String(s.telegram_chat_id) !== String(chatId)) return { ok: false, reason: "not_owner" };
+  if (post.manual_posted_at) return { ok: true, already: true };
+  const now = new Date().toISOString();
+  await svc.from("scheduled_post").update({ manual_posted_at: now }).eq("id", postId).is("manual_posted_at", null);
+  // A linked Content Planner entry is now really posted (no link/metrics: IG never told us the media id).
+  await svc.from("content_plan").update({ status: "posted", posted_at: now }).eq("scheduled_post_id", postId).neq("status", "posted").then(() => {}, () => {});
+  return { ok: true };
 }
 
 // Story "posting manual": Instagram's API cannot add music, polls, questions or other
@@ -653,6 +675,7 @@ export async function remindStoryOneoff(svc, { channel, post }) {
   const url = publicImageUrl(a.storage_path);
   const isVideo = a.format === "mp4" || a.format === "mov" || /\.(mp4|mov)$/i.test(a.storage_path);
   const text = manualStoryText(akun, (post.caption || "").trim());
+  const keyboard = JSON.stringify(postedKeyboard(post.id, false));
 
   // Send the original file as a document (no Telegram recompression) so the Story
   // keeps full quality. Too big or unreachable → send the link instead.
@@ -665,6 +688,7 @@ export async function remindStoryOneoff(svc, { channel, post }) {
       const form = new FormData();
       form.append("chat_id", String(s.telegram_chat_id));
       form.append("caption", text.slice(0, 1024));
+      form.append("reply_markup", keyboard);
       form.append("document", new Blob([await file.arrayBuffer()]), `story-${akun.replace(/[^\w.-]/g, "")}.${ext}`);
       tg = await fetch(`https://api.telegram.org/bot${TG_TOKEN}/sendDocument`, { method: "POST", body: form }).then((r) => r.json());
       sentFile = !!tg?.ok;
@@ -673,7 +697,7 @@ export async function remindStoryOneoff(svc, { channel, post }) {
   if (!sentFile) {
     tg = await fetch(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: s.telegram_chat_id, text: `${text}\n\nUnduh file-nya: ${url}` }),
+      body: JSON.stringify({ chat_id: s.telegram_chat_id, text: `${text}\n\nUnduh file-nya: ${url}`, reply_markup: JSON.parse(keyboard) }),
     }).then((r) => r.json()).catch((e) => ({ ok: false, description: String(e?.message || e) }));
     if (!tg?.ok) return fail(`Telegram menolak pesan: ${tg?.description || "tidak diketahui"}.`);
   }
@@ -681,7 +705,7 @@ export async function remindStoryOneoff(svc, { channel, post }) {
   await svc.from("scheduled_post").update({ status: "published" }).eq("id", post.id);
   // In-app only: the Telegram message itself is the reminder, don't send a second one.
   await svc.from("notification").insert({ owner_id: channel.owner_id, channel_id: channel.id, type: "info",
-    title: `Pengingat Story terkirim — ${akun}`, body: "File dan catatan stikernya sudah ada di Telegram. Posting dari aplikasi Instagram." }).then(() => {}, () => {});
+    title: `Pengingat Story terkirim — ${akun}`, body: "File dan catatan stikernya sudah ada di Telegram. Posting dari aplikasi Instagram, lalu tekan Sudah diposting di pesan itu." }).then(() => {}, () => {});
   // The file now lives in Telegram; free a transit video like a normal publish would.
   // Link-only reminders keep the file, since that link is how it gets downloaded.
   if (isVideo && sentFile) await releaseSharedMedia(svc, { assetId: media[0]?.asset_id, storagePath: a.storage_path, exceptPostId: post.id });

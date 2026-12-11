@@ -252,6 +252,7 @@ create table if not exists scheduled_post (
   -- Story posting manual: engine sends the file to Telegram instead of publishing.
   -- See migrations/2026-12-11-story-manual-reminder.sql.
   manual_post   boolean not null default false,
+  manual_posted_at timestamptz, -- owner tapped "Sudah diposting" in Telegram
   created_at    timestamptz not null default now()
 );
 create index if not exists scheduled_post_channel_idx on scheduled_post (channel_id, scheduled_at);
