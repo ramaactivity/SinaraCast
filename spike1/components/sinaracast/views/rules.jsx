@@ -250,7 +250,7 @@ function NextInspector({ r, b, ch, sheet }) {
       <div style={{ display: "flex", gap: 14 }}>
         <MediaThumb seed={r.lastImg} src={r.thumbUrl} w={92} label={t("Contoh")} />
         <div style={{ flex: 1 }}>
-          <div style={{ fontFamily: FR, fontSize: 11, color: "var(--ink-400)" }}>{t("Dijadwalkan")}</div>
+          <div style={{ fontFamily: FR, fontSize: 11, color: "var(--ink-400)" }}>{r.active ? t("Dijadwalkan") : t("Status")}</div>
           <div style={{ fontFamily: FR, fontWeight: 600, fontSize: 15, color: "var(--ink-900)", margin: "2px 0 10px" }}>{r.nextRun}</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 7, fontFamily: FR, fontSize: 12, color: "var(--ink-600)" }}>
             <Meta icon={<Icons.shuffle size={14} />} label={t("Diacak, tiap gambar dapat giliran · {0}/{1} sudah tampil", [r.cycle.used, r.cycle.total])} />
@@ -261,16 +261,24 @@ function NextInspector({ r, b, ch, sheet }) {
         </div>
       </div>
       <div style={{ height: 1, background: "var(--line)", margin: "16px 0" }} />
-      <div style={{ fontFamily: FR, fontSize: 11.5, fontWeight: 600, color: "var(--ink-500)", marginBottom: 10 }}>{t("Khusus hari ini")}</div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 9 }}>
+      {/* an inactive rule has nothing to skip, swap or post: offer the one action that matters */}
+      {!r.active ? (
+        <div style={{ background: "rgba(140,144,158,.08)", borderRadius: 12, padding: "12px 14px" }}>
+          <div style={{ fontFamily: FR, fontSize: 12.5, color: "var(--ink-600)", lineHeight: 1.45, marginBottom: 10 }}>{t("Jadwal ini sedang mati, jadi tidak ada yang terbit. Nyalakan kalau mau jalan lagi.")}</div>
+          <Button variant="primary" size="sm" full icon={<Icons.play size={15} />} disabled={paused} onClick={() => app.toggleRuleActive(r, true)}>{t("Nyalakan jadwal")}</Button>
+        </div>
+      ) : <>
+        <div style={{ fontFamily: FR, fontSize: 11.5, fontWeight: 600, color: "var(--ink-500)", marginBottom: 10 }}>{t("Khusus hari ini")}</div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 9 }}>
         {r.todayOverride === "skip"
           ? <Button variant="secondary" size="sm" style={{ padding: "0 10px" }} icon={<Icons.retry size={15} />} disabled={paused} onClick={() => app.unskipToday(r)}>{t("Batalkan")}</Button>
           : <Button variant="secondary" size="sm" style={{ padding: "0 10px" }} icon={<Icons.skip size={15} />} disabled={paused} onClick={() => app.skipToday(r)}>{t("Lewati")}</Button>}
         <Button variant="secondary" size="sm" style={{ padding: "0 10px" }} icon={<Icons.swap size={15} />} disabled={paused || r.todayOverride === "skip"} onClick={() => setSwap(true)}>{t("Ganti gambar")}</Button>
       </div>
-      <div style={{ marginTop: 9 }}>
-        <Button variant="primary" size="sm" full icon={<Icons.play size={15} />} disabled={paused || !r.active} onClick={() => confirmPostNow(app, r)}>{t("Terbitkan sekarang")}</Button>
+        <div style={{ marginTop: 9 }}>
+        <Button variant="primary" size="sm" full icon={<Icons.play size={15} />} disabled={paused} onClick={() => confirmPostNow(app, r)}>{t("Terbitkan sekarang")}</Button>
       </div>
+      </>}
       <button onClick={() => app.go("editor", { ch: r.ch, id: r.id })} style={{ width: "100%", marginTop: 14, background: "transparent", border: "none", cursor: "pointer", fontFamily: FR, fontSize: 12.5, fontWeight: 600, color: b.accent, display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}>{t("Ubah jadwal lengkap")} <Icons.chevRight size={15} /></button>
 
       <SwapModal open={swap} onClose={() => setSwap(false)} r={r} />

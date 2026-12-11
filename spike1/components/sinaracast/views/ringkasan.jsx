@@ -177,7 +177,8 @@ export function RingkasanView() {
                           <div style={{ fontFamily: FRk, fontWeight: 600, fontSize: 13, color: "var(--ink-900)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.handle}</div>
                           <div style={{ fontFamily: FRk, fontSize: 11, color: "var(--ink-400)" }}>{t(m.label)}</div>
                         </div>
-                        <div style={{ flex: 1, minWidth: 0, display: "flex", justifyContent: app.isMobile ? "flex-start" : "center" }}>
+                        {/* phone: the trend line gets its own row so it never runs past the card edge */}
+                        <div style={{ flex: app.isMobile ? "1 1 100%" : 1, order: app.isMobile ? 3 : 0, minWidth: 0, display: "flex", justifyContent: app.isMobile ? "flex-start" : "center" }}>
                           {series.length >= 2
                             ? <Sparkline data={series.map(s => s.followers)} w={app.isMobile ? 140 : 200} h={34} color={m.accent} />
                             : <span style={{ fontFamily: FRk, fontSize: 11.5, color: "var(--ink-300)" }}>{t("Tren mulai terkumpul…")}</span>}

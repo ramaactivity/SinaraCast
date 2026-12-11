@@ -1167,4 +1167,8 @@ export const EN = {
   "Paling banyak dilihat dari postingan terbaru:": "Most viewed among recent posts:",
   "postingan terbit": "posts published", "rencana konten": "content plans", "sejak {0}": "since {0}", "Total dilihat": "Total views",
   "suka": "likes", "komentar & balasan": "comments & replies", "dibagikan": "shares", "disimpan": "saves",
+  "Jadwal ini sedang mati, jadi tidak ada yang terbit. Nyalakan kalau mau jalan lagi.": "This schedule is off, so nothing gets published. Turn it on to run again.",
+  "Nyalakan jadwal": "Turn on schedule",
+  "Sembunyikan hari yang sudah lewat": "Hide past days",
+  "Tampilkan {0} hari yang sudah lewat": "Show {0} past day|Show {0} past days",
 };

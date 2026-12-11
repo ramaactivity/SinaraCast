@@ -113,6 +113,7 @@ export function CalendarView() {
   React.useEffect(() => { if (app.channel) setFilter(app.channel); }, [app.channel]);
   // Month cells narrower than ~84px can't fit a title (it truncated to "OP…"), so they switch to colored dots.
   const [cellW, setCellW] = React.useState(999);
+  const [showPast, setShowPast] = React.useState(false); // agenda: days before today stay folded so the list opens at today
   const roRef = React.useRef(null);
   const gridRef = React.useCallback((el) => {
     roRef.current?.disconnect();
@@ -314,11 +315,19 @@ export function CalendarView() {
     );
   };
 
+  const pastWithItems = isCurrentMonth ? Array.from({ length: TODAY - 1 }, (_, i) => i + 1).filter(d => itemsFor(d).length).length : 0;
   const agendaBody = (
     <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+      {pastWithItems > 0 && (
+        <button onClick={() => setShowPast(v => !v)} style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 6, minHeight: 40, padding: "0 14px", border: "1px solid var(--line)", borderRadius: 999, background: "var(--surface)", color: "var(--ink-600)", fontFamily: FCa, fontSize: 12.5, fontWeight: 600, cursor: "pointer" }}>
+          <Icons.chevDown size={14} style={{ transform: showPast ? "rotate(180deg)" : "none" }} />
+          {showPast ? t("Sembunyikan hari yang sudah lewat") : t("Tampilkan {0} hari yang sudah lewat", [pastWithItems])}
+        </button>
+      )}
       {Array.from({ length: DAYS }, (_, i) => i + 1).map(day => {
         const items = itemsFor(day);
         if (!items.length) return null;
+        if (isCurrentMonth && day < TODAY && !showPast) return null;
         const isToday = day === TODAY;
         return (
           <div key={day}>
@@ -440,7 +449,7 @@ export function CalendarView() {
       {phase === "loading" && <Panel style={{ height: 520 }}><Skeleton h={28} w="30%" /><div style={{ height: 16 }} /><div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 8 }}>{Array.from({ length: 35 }).map((_, i) => <Skeleton key={i} h={80} r={12} />)}</div></Panel>}
 
       {phase === "ready" && (app.isMobile
-        ? <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>{summaryRail}{calendarPanel}</div>
+        ? <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>{calendarPanel}{summaryRail}</div>
         : <div style={{ flex: 1, minHeight: 0, display: "flex", gap: 16 }}>{calendarPanel}<div style={{ width: 248, flex: "0 0 auto", overflowY: "auto" }} className="sc-scroll">{summaryRail}</div></div>)}
 
       <DayModal sel={sel} ym={ym} monthLabel={MONTH} onClose={() => setSel(null)} openItem={openItem} createForDay={createForDay} scheduleForDay={scheduleForDay} />

@@ -1,5 +1,6 @@
 "use client";
 import React from "react";
+import { createPortal } from "react-dom";
 import { Icons } from "../icons";
 import { useApp } from "../store";
 import { Topbar } from "../shell";
@@ -612,12 +613,14 @@ export function ComposerView() {
           {postId && <Button variant="danger" icon={<Icons.trash size={15} />} disabled={saving} onClick={remove}>{t("Hapus")}</Button>}
           {!app.isMobile && saveButtons}
         </div>} />
-      {/* Phone: the two save actions sit in a fixed bar in the thumb zone (Fitts). */}
-      {app.isMobile && (
+      {/* Phone: the two save actions sit in a fixed bar in the thumb zone (Fitts). Portaled to <body>:
+          the view wrapper keeps a transform from its enter animation, which would pin "fixed" to the wrapper. */}
+      {app.isMobile && typeof document !== "undefined" && createPortal(
         <div style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 40, display: "flex", gap: 10, padding: "10px 16px calc(10px + env(safe-area-inset-bottom))",
           background: "var(--surface)", borderTop: "1px solid var(--line)", boxShadow: "0 -6px 20px rgba(62,67,81,.07)" }}>
           {saveButtons}
-        </div>
+        </div>,
+        document.body
       )}
 
       {locked && <div style={{ display: "flex", gap: 9, marginBottom: 16, background: "var(--green-100)", borderRadius: 12, padding: "11px 14px" }}>
