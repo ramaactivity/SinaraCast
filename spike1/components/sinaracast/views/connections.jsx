@@ -220,7 +220,7 @@ export function ConnectionsView() {
           <Button variant="amber" icon={<Icons.plus size={18} sw={2} />} onClick={() => setAddOpen(true)}>{t("Tambah akun")}</Button>
         </div>} />
 
-      <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "1fr" : "minmax(0,1fr) 340px", gap: 18, alignItems: "start" }}>
+      <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "minmax(0,1fr)" : "minmax(0,1fr) 340px", gap: 18, alignItems: "start" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           {phase === "loading" && [0, 1, 2].map(i => <Panel key={i}><div style={{ display: "flex", gap: 14, alignItems: "center" }}><Skeleton w={48} h={48} r={13} /><div style={{ flex: 1 }}><Skeleton w="35%" h={16} /><div style={{ height: 8 }} /><Skeleton w="55%" h={12} /></div></div></Panel>)}
 

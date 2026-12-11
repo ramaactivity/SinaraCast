@@ -30,7 +30,7 @@ export function NotificationsView() {
   return (
     <div>
       <Topbar title={t("Notifikasi")} sub={t("{0} belum dibaca · sama dengan yang dikirim ke Telegram", [unread])}
-        right={<div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+        right={<div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
           <Segmented options={[{ value: "all", label: t("Semua") }, { value: "unread", label: `${t("Belum dibaca")}${unread ? " · " + unread : ""}` }]} value={tab} onChange={setTab} />
           <Button variant="secondary" size="sm" icon={<Icons.check size={16} />} onClick={() => { app.markAllRead(); app.toast(t("Semua ditandai dibaca"), "info"); }} disabled={!unread}>{t("Tandai dibaca")}</Button>
         </div>} />

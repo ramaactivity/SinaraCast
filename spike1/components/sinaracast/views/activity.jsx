@@ -5,7 +5,7 @@ import { useApp, useFetchState } from "../store";
 import { Topbar } from "../shell";
 import {
   BRANDS, BrandAvatar, Panel, Button, IconButton, Status, MediaThumb,
-  EmptyState, Skeleton, Progress, SectionTitle, Modal, Segmented, Sparkline,
+  EmptyState, Skeleton, Progress, SectionTitle, Modal, Segmented, Select, Sparkline,
 } from "../ui";
 import { t } from "../i18n";
 import { PLATFORM } from "./contentEditor";
@@ -41,7 +41,10 @@ export function ActivityView() {
   return (
     <div>
       <Topbar title={t("Riwayat")} sub={t("{0} · postingan akun brand ini · WIB", [app.activeBrand?.name || t("Semua")])}
-        right={brandAccts.length > 1 ? <Segmented options={filters} value={filter} onChange={setFilter} /> : null} />
+        right={brandAccts.length > 1 ? (app.isMobile
+          // phone: account handles don't fit as tabs (they ran off screen), a dropdown does
+          ? <div style={{ width: "100%" }}><Select value={filter} onChange={setFilter} options={filters} /></div>
+          : <Segmented options={filters} value={filter} onChange={setFilter} />) : null} />
 
       <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "minmax(0,1fr)" : "minmax(0,1fr) 280px", gap: 18, alignItems: "start" }}>
         <Panel flush style={{ overflow: "hidden" }}>
@@ -59,7 +62,6 @@ export function ActivityView() {
               {runs.map(r => {
                 const b = brandFor(r.ch, [...app.channels, ...(app.threadsChannels || [])]);
                 const tfull = r.actual !== "—" ? r.actual : r.sched;
-                const tstr = tfull.split(", ")[1] || tfull;
                 return (
                   <div key={r.id} onClick={() => setOpen(r.id)} style={{ display: "grid", gridTemplateColumns: app.isMobile ? "40px 1fr auto" : "48px minmax(0,1fr) 130px 96px", gap: 12, padding: app.isMobile ? "12px 16px" : "13px 20px", borderBottom: "1px solid var(--line)", cursor: "pointer", alignItems: "center", transition: "background .12s" }}
                     onMouseEnter={e => e.currentTarget.style.background = "rgba(140,144,158,.06)"} onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
@@ -70,7 +72,7 @@ export function ActivityView() {
                         <span style={{ fontFamily: FA, fontSize: 10, fontWeight: 600, color: b.accent, background: b.soft, padding: "1px 7px", borderRadius: 999 }}>{t(TRIGGER[r.trigger])}</span>
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 3, fontFamily: FA, fontSize: 11.5, color: "var(--ink-400)", flexWrap: "wrap" }}>
-                        <BrandAvatar brand={b} size={14} />{b.name}<span style={{ fontVariantNumeric: "tabular-nums" }}>· {app.isMobile ? tstr : tfull} WIB</span>{r.fail ? <span style={{ color: r.status === "Skipped" ? "var(--ink-500)" : "var(--danger)" }}>· {r.fail}</span> : null}
+                        <BrandAvatar brand={b} size={14} />{b.name}<span style={{ fontVariantNumeric: "tabular-nums" }}>· {tfull} WIB</span>{r.fail ? <span style={{ color: r.status === "Skipped" ? "var(--ink-500)" : "var(--danger)" }}>· {r.fail}</span> : null}
                       </div>
                     </div>
                     {!app.isMobile && <RunMetrics r={r} />}

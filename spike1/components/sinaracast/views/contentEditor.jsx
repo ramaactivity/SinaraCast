@@ -240,18 +240,18 @@ export function ContentEditorView() {
     <div>
       <Topbar title={planId ? t("Ubah Konten") : t("Konten Baru")}
         sub={<span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}><BrandAvatar brand={brandAvatar} size={18} /> {brandObj.name} · {t(plat.label)}{account ? ` · ${account.handle}` : ""}</span>}
-        right={<div style={{ display: "flex", gap: 10 }}>
+        right={<div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
           <Button variant="ghost" icon={<Icons.chevLeft size={17} />} onClick={() => app.go("planner")}>{t("Kembali")}</Button>
           {planId && <Button variant="danger" icon={<Icons.trash size={15} />} disabled={saving} onClick={remove}>{t("Hapus")}</Button>}
           <Button variant="primary" icon={saving ? <Spinner size={15} color="#fff" /> : <Icons.check size={16} sw={2.2} />} disabled={!valid || saving} onClick={save}>{planId ? t("Simpan") : t("Simpan konten")}</Button>
         </div>} />
 
-      <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "1fr" : "minmax(0,1fr) 340px", gap: 18, alignItems: "start" }}>
+      <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "minmax(0,1fr)" : "minmax(0,1fr) 340px", gap: 18, alignItems: "start" }}>
         {/* main column */}
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <Panel>
             <SectionTitle sub={t("Akun, platform, dan jadwal tayang")}>{t("Utama")}</SectionTitle>
-            <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "1fr" : "1fr 1fr", gap: 14 }}>
+            <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "minmax(0,1fr)" : "1fr 1fr", gap: 14 }}>
               <Field label={t("Brand")} hint={account ? t("Akun: {0}", [account.handle]) : t("Hanya rencana (belum ada akun untuk platform ini)")}>
                 <Select value={brandId} onChange={setBrandId} options={app.brands.map((br) => ({ value: br.id, label: br.name }))} />
               </Field>
@@ -300,7 +300,7 @@ export function ContentEditorView() {
           {(moreOpen || hasMore) ? <>
           <Panel>
             <SectionTitle sub={t("Tipe, pilar, format, dan tujuan")}>{t("Strategi")}</SectionTitle>
-            <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "1fr" : "1fr 1fr", gap: 14 }}>
+            <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "minmax(0,1fr)" : "1fr 1fr", gap: 14 }}>
               <Field label={t("Tipe konten")}><Input value={contentType} onChange={(e) => setContentType(e.target.value)} placeholder={t("mis. Edukasi, Promosi")} /></Field>
               <Field label={t("Pilar konten")}><Input value={pillar} onChange={(e) => setPillar(e.target.value)} placeholder={t("mis. Di balik layar")} /></Field>
               <Field label={t("Format")}><Select value={format} onChange={setFormat} options={FORMAT_OPTS} placeholder={t("Pilih format…")} /></Field>

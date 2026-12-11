@@ -111,13 +111,13 @@ export function SpecialDaysView() {
         sub={t("Hari besar nasional, keagamaan, dan tanggal penting milikmu")}
         right={<Button variant="secondary" icon={syncing ? <Spinner size={15} /> : <Icons.retry size={16} />} disabled={syncing} onClick={refresh}>{syncing ? t("Menyegarkan…") : t("Perbarui dari sumber publik")}</Button>} />
 
-      <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "1fr" : "minmax(0,1fr) 320px", gap: 18, alignItems: "start" }}>
+      <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "minmax(0,1fr)" : "minmax(0,1fr) 320px", gap: 18, alignItems: "start" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
           {/* add your own */}
           <Panel>
             <SectionTitle sub={t("Hari yang belum tercantum bisa kamu tambahkan sendiri.")}>{t("Tambah hari spesial")}</SectionTitle>
             {/* name gets its own row: the panel is only ~360px wide next to the countdown card */}
-            <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "1fr" : "minmax(0,1fr) minmax(0,1fr) auto", gap: 12, alignItems: "end" }}>
+            <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "minmax(0,1fr)" : "minmax(0,1fr) minmax(0,1fr) auto", gap: 12, alignItems: "end" }}>
               <Field label={t("Nama hari")} style={app.isMobile ? undefined : { gridColumn: "1 / -1" }}><Input placeholder={t("cth. Ulang tahun brand, Hari Kopi")} value={name} onChange={(e) => setName(e.target.value)} /></Field>
               <Field label={t("Tanggal")}><DateField value={date} onChange={setDate} /></Field>
               <Field label={t("Kategori")}><Select options={KATEGORI} value={cat} onChange={setCat} /></Field>

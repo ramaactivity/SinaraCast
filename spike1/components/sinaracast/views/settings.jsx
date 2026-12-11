@@ -54,8 +54,9 @@ function ThemePicker() {
 
 function Row({ title, body, children }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 16, padding: "16px 0", borderBottom: "1px solid var(--line)" }}>
-      <div style={{ flex: 1 }}>
+    // wraps: on a narrow phone the controls drop under the text instead of running off screen
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 16, rowGap: 10, padding: "16px 0", borderBottom: "1px solid var(--line)" }}>
+      <div style={{ flex: "1 1 180px", minWidth: 0 }}>
         <div style={{ fontFamily: FSe, fontWeight: 500, fontSize: 13.5, color: "var(--ink-900)" }}>{title}</div>
         {body && <div style={{ fontFamily: FSe, fontSize: 12, color: "var(--ink-400)", marginTop: 2, lineHeight: 1.45 }}>{body}</div>}
       </div>

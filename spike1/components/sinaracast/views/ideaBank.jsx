@@ -168,7 +168,7 @@ export function IdeaBankView() {
       ) : items.length === 0 ? (
         <Panel pad={0}><EmptyState icon={<Icons.search size={26} />} title={t("Tidak ada yang cocok")} body={t("Coba ubah kata kunci atau filter.")} action={<Button variant="secondary" onClick={() => { setQ(""); setKindFilter("all"); }}>{t("Hapus filter")}</Button>} compact /></Panel>
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "1fr" : "repeat(auto-fill, minmax(280px, 1fr))", gap: 14, alignItems: "start" }}>
+        <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "minmax(0,1fr)" : "repeat(auto-fill, minmax(280px, 1fr))", gap: 14, alignItems: "start" }}>
           {items.map((i) => (
             <IdeaCard key={i.id} i={i} brandLabel={i.brandId ? brandNameById[i.brandId] : "Umum"}
               expanding={expandingId === i.id}

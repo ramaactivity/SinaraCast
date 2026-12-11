@@ -204,7 +204,7 @@ export function RingkasanView() {
 
           {/* by status + by platform */}
           {scoped.length > 0 && (
-            <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "1fr" : "1fr 1fr", gap: 16 }}>
+            <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "minmax(0,1fr)" : "1fr 1fr", gap: 16 }}>
               <Panel>
                 <div style={subhead}>{t("Per status")}</div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 9, marginTop: 12 }}>
@@ -254,7 +254,7 @@ export function RingkasanView() {
               </div>
             ) : (
               <>
-                <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "1fr" : "1fr 1fr", gap: 12 }}>
+                <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "minmax(0,1fr)" : "1fr 1fr", gap: 12 }}>
                   {[
                     { label: t("Total dilihat"), value: fmtCompact(sum("views")), icon: <Icons.eye size={15} /> },
                     { label: t("Jangkauan rata-rata per postingan"), value: fmtCompact(perPost("reach")), icon: <Icons.user size={15} />, hint: t("Orang yang sama bisa melihat beberapa postingan, jadi jangkauan tidak dijumlahkan") },

@@ -360,7 +360,7 @@ export function EditorView() {
       <input ref={fileRef} type="file" accept="image/jpeg,image/png,video/mp4,video/quicktime" multiple onChange={onFiles} style={{ display: "none" }} />
       <Topbar title={existing ? t("Ubah jadwal") : t("Buat jadwal")}
         sub={<span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}><BrandAvatar brand={b} size={18} /> {b.name} · {channel.handle}</span>}
-        right={<div style={{ display: "flex", gap: 10 }}>
+        right={<div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
           <Button variant="ghost" icon={<Icons.chevLeft size={17} />} onClick={() => app.go("rules")}>{t("Kembali")}</Button>
           <Button variant="primary" icon={saving ? <Spinner size={15} /> : <Icons.check size={17} />} disabled={saving} onClick={save}>{saving ? t("Menyimpan…") : t("Simpan jadwal")}</Button>
         </div>} />

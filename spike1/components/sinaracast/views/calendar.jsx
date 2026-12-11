@@ -440,7 +440,7 @@ export function CalendarView() {
   return (
     <div style={app.isMobile ? undefined : { height: "100%", display: "flex", flexDirection: "column", minHeight: 0 }}>
       <Topbar title={t("Kalender")} sub={t("{0} · rencana, jadwal otomatis & postingan · WIB", [app.activeBrand?.name || t("Semua")])}
-        right={<div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+        right={<div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
           {!app.isMobile && <Segmented options={[{ value: "month", label: t("Bulan") }, { value: "week", label: t("Minggu") }]} value={mode} onChange={setMode} />}
           <Button variant="amber" size="sm" icon={<Icons.plus size={17} sw={2} />} onClick={() => app.go("composer", { ch: filter === "all" ? app.channel : filter })}>{t("Jadwalkan postingan")}</Button>
           <Button variant="secondary" size="sm" icon={<Icons.plus size={17} sw={2} />} onClick={() => app.go("contentEditor", { brand: app.brand })}>{t("Rencanakan konten")}</Button>
