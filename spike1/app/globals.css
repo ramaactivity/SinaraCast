@@ -409,6 +409,13 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .app-shell button:active { filter: brightness(0.96); }
 }
 
+/* Fitts: on touch screens, small controls (icon buttons, toggles, chips) get an
+   invisible hit area of at least ~44px without changing how they look or the layout. */
+@media (pointer: coarse) {
+  .sc-hit { position: relative; }
+  .sc-hit::after { content: ""; position: absolute; inset: -9px -4px; }
+}
+
 /* respect users who prefer reduced motion */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

@@ -105,6 +105,7 @@ export function ConnectionsView() {
   const [moveAcct, setMoveAcct] = uCn(null);     // account → brand mover
   const [nameModal, setNameModal] = uCn(null);   // { brand?, mode } create/rename brand
   const [openMenu, setOpenMenu] = uCn(null);     // channel _id whose "⋯" menu is open
+  const [addOpen, setAddOpen] = uCn(false);      // "Tambah akun" platform picker
   React.useEffect(() => {
     if (!openMenu) return;
     const onDoc = (e) => { if (!e.target.closest?.("[data-acct-menu]")) setOpenMenu(null); };
@@ -214,8 +215,7 @@ export function ConnectionsView() {
       <Topbar title={t("Manajemen Akun")} sub={t("Brand, akun sosial media, koneksi, dan Telegram")}
         right={<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Button variant="ghost" icon={<Icons.layers size={17} sw={2} />} onClick={() => setNameModal({ mode: "create" })}>{t("Brand baru")}</Button>
-          <Button variant="secondary" icon={<Icons.plus size={18} sw={2} />} onClick={() => app.connectTikTokChannel()}>{t("Sambungkan TikTok")}</Button>
-          <Button variant="amber" icon={<Icons.plus size={18} sw={2} />} onClick={() => app.connectChannel()}>{t("Tambah Instagram")}</Button>
+          <Button variant="amber" icon={<Icons.plus size={18} sw={2} />} onClick={() => setAddOpen(true)}>{t("Tambah akun")}</Button>
         </div>} />
 
       <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "1fr" : "minmax(0,1fr) 340px", gap: 18, alignItems: "start" }}>
@@ -230,7 +230,7 @@ export function ConnectionsView() {
                 <div style={{ fontFamily: FC, fontSize: 13, color: "var(--ink-500)", marginTop: 6, lineHeight: 1.5 }}>{t("Kamu masuk sebagai")} <b style={{ color: "var(--ink-900)" }}>{app.profile.email || "—"}</b>{t(". Kalau akunmu seharusnya sudah ada, mungkin emailnya berbeda.")}</div>
                 <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18 }}>
                   <Button variant="secondary" icon={<Icons.logout size={16} />} onClick={() => app.confirm({ title: t("Keluar & ganti akun?"), confirmLabel: t("Keluar"), body: t("Masuk lagi dengan email yang benar."), onConfirm: () => app.signOut() })}>{t("Keluar / ganti email")}</Button>
-                  <Button variant="amber" icon={<Icons.plus size={16} sw={2} />} onClick={() => app.connectChannel()}>{t("Tambah akun")}</Button>
+                  <Button variant="amber" icon={<Icons.plus size={16} sw={2} />} onClick={() => setAddOpen(true)}>{t("Tambah akun")}</Button>
                 </div>
               </div>
             </Panel>
@@ -312,6 +312,16 @@ export function ConnectionsView() {
       <AccountRenameModal c={editAcct} onClose={() => setEditAcct(null)} />
       <MoveBrandModal c={moveAcct} brands={brands} onClose={() => setMoveAcct(null)} onMove={moveToBrand} onCreateMove={async (c, name) => { try { const id = await createBrand(name); await setChannelBrand(c._id, id); await app.reload(); app.toast(t("Brand dibuat & akun dipindahkan"), "success"); } catch (e) { app.toast(t("Gagal: {0}", [e.message || e]), "error"); } setMoveAcct(null); }} />
       <NameModal cfg={nameModal} onClose={() => setNameModal(null)} onSave={saveBrandName} />
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} width={400}>
+        <SectionTitle sub={t("Pilih platform akun yang mau disambungkan")}>{t("Tambah akun")}</SectionTitle>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {[["instagram", "Instagram", () => app.connectChannel()], ["tiktok", "TikTok", () => app.connectTikTokChannel()], ["threads", "Threads", () => app.connectThreadsChannel()]].map(([p, label, go]) => (
+            <button key={p} onClick={() => { setAddOpen(false); go(); }} style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 52, padding: "0 16px", border: "1px solid var(--line)", borderRadius: 14, background: "var(--surface)", color: "var(--ink-900)", fontFamily: FC, fontSize: 14, fontWeight: 600, cursor: "pointer", textAlign: "left" }}>
+              <PlatIcon p={p} size={20} /> <span style={{ flex: 1 }}>{t("Sambungkan {0}", [label])}</span> <Icons.chevRight size={16} style={{ color: "var(--ink-400)" }} />
+            </button>
+          ))}
+        </div>
+      </Modal>
     </div>
   );
 }
@@ -336,8 +346,8 @@ function TelegramCard() {
         </div>
       ) : (
         <div>
-          <p style={{ fontFamily: FC, fontSize: 12.5, color: "var(--ink-500)", lineHeight: 1.5, margin: "0 0 12px" }}>{t("Hubungkan Telegram untuk dapat pemberitahuan saat posting gagal, koneksi bermasalah, atau jadwal terlewat.")}</p>
-          <Button size="sm" variant="primary" full icon={<Icons.telegram size={16} />} onClick={() => app.connectTelegram()}>{t("Hubungkan Telegram")}</Button>
+          <p style={{ fontFamily: FC, fontSize: 12.5, color: "var(--ink-500)", lineHeight: 1.5, margin: "0 0 12px" }}>{t("Sambungkan Telegram untuk dapat pemberitahuan saat posting gagal, koneksi bermasalah, atau jadwal terlewat.")}</p>
+          <Button size="sm" variant="primary" full icon={<Icons.telegram size={16} />} onClick={() => app.connectTelegram()}>{t("Sambungkan Telegram")}</Button>
         </div>
       )}
     </Panel>

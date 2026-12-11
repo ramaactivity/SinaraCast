@@ -103,7 +103,7 @@ export function SettingsView() {
               <Row title="Telegram" body={s.telegram.connected ? t("Terhubung sebagai {0}", [s.telegram.handle]) : t("Belum terhubung")}>
                 {s.telegram.connected
                   ? <div style={{ display: "flex", alignItems: "center", gap: 8 }}><span className="sc-pill" style={{ color: "var(--green-500)", background: "var(--green-100)" }}><span className="dot" style={{ background: "var(--green-500)" }} />{t("Terhubung")}</span><Button size="sm" variant="secondary" onClick={() => app.testTelegram()}>{t("Kirim tes")}</Button><Button size="sm" variant="ghost" onClick={() => app.confirm({ title: t("Putuskan Telegram?"), confirmLabel: t("Putuskan"), body: t("Pemberitahuan tidak lagi dikirim ke Telegram (tetap muncul di dalam aplikasi)."), onConfirm: () => app.disconnectTelegram() })}>{t("Putuskan")}</Button></div>
-                  : <Button size="sm" variant="primary" onClick={() => app.connectTelegram()}>{t("Hubungkan")}</Button>}
+                  : <Button size="sm" variant="primary" onClick={() => app.connectTelegram()}>{t("Sambungkan")}</Button>}
               </Row>
               <Row title={t("Pemberitahuan kalau gagal")} body={t("Saat ada postingan gagal terbit, token bermasalah, atau jadwal terlewat. Selalu aktif.")}>
                 <span style={{ fontFamily: FSe, fontSize: 12, fontWeight: 600, color: "var(--ink-400)" }}>{t("Selalu aktif")}</span>

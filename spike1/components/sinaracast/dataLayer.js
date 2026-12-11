@@ -458,6 +458,15 @@ function planRow(p, ownerId) {
   return row;
 }
 
+// Ringkasan totals per account per WIB month (published posts + summed metrics),
+// aggregated in the DB because the app only loads the latest 150 post_run rows.
+export async function loadRunStats(channelIds) {
+  if (!channelIds.length) return [];
+  const { data, error } = await supabase.rpc("sinaracast_run_stats", { p_channel_ids: channelIds });
+  if (error) throw error;
+  return (data || []).map((r) => ({ ...r, posts: +r.posts, with_metrics: +r.with_metrics, views: +r.views, reach: +r.reach, likes: +r.likes, comments: +r.comments, shares: +r.shares, saves: +r.saves, replies: +r.replies }));
+}
+
 export async function loadContentPlan(id) {
   const { data, error } = await supabase.from("content_plan").select("*").eq("id", id).single();
   if (error) throw error;

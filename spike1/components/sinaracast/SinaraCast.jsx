@@ -3,7 +3,7 @@ import React from "react";
 import { Icons } from "./icons";
 import { loadAll, setRuleActive, setChannelPaused, setPauseAll, saveSettingsFields, markNotifRead, markAllNotifsRead, renameChannel, archiveChannel, deleteAllData, setDayOverride, clearDayOverride, todayWibKey } from "./dataLayer";
 import { AppCtx } from "./store";
-import { Sidebar } from "./shell";
+import { Sidebar, BottomNav } from "./shell";
 import { Panel, EmptyState, Toast, ConfirmDialog, AlertDialog, Spinner, humanError } from "./ui";
 import { Landing } from "./views/landing";
 import { supabase } from "./supabaseClient";
@@ -234,7 +234,19 @@ export default function SinaraCast() {
   }, [session]);
   const signOut = useCallback(async () => { await supabase.auth.signOut(); }, []);
 
-  const go = useCallback((v, p = {}) => { setView(v); setParams(p); setDrawerOpen(false); window.scrollTo(0, 0); document.querySelector("#content")?.scrollTo(0, 0); }, []);
+  // A page with unsaved input (the composer) registers a guard; leaving it then asks
+  // first instead of silently dropping the caption and uploaded media.
+  const leaveGuard = React.useRef(null);
+  const setLeaveGuard = useCallback((g) => { leaveGuard.current = g; }, []);
+  const go = useCallback((v, p = {}) => {
+    const move = () => { leaveGuard.current = null; setView(v); setParams(p); setDrawerOpen(false); window.scrollTo(0, 0); document.querySelector("#content")?.scrollTo(0, 0); };
+    if (leaveGuard.current) {
+      setDrawerOpen(false);
+      setConfirmCfg({ title: t("Tinggalkan halaman ini?"), body: t("Isian yang belum disimpan akan hilang."), confirmLabel: t("Tinggalkan"), danger: true, onConfirm: move });
+      return;
+    }
+    move();
+  }, []);
   const confirm = useCallback((cfg) => setConfirmCfg(cfg), []);
   // In-app notice popup (replaces window.alert). Accepts a string or { title, body, tone, confirmLabel }.
   const alert = useCallback((cfg) => setAlertCfg(typeof cfg === "string" ? { body: cfg } : cfg), []);
@@ -457,7 +469,7 @@ export default function SinaraCast() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang]);
 
-  const ctx = { view, params, go, channel, setChannel, brands: liveBrands, brand, activeBrand, brandAccounts, brandThreads, selectBrand, rules, setRules, runs, setRuns, oneoffs, plans, ideas, followerSeries, specialDays, setSpecialDays, library, notifs, setNotifs,
+  const ctx = { view, params, go, setLeaveGuard, channel, setChannel, brands: liveBrands, brand, activeBrand, brandAccounts, brandThreads, selectBrand, rules, setRules, runs, setRuns, oneoffs, plans, ideas, followerSeries, specialDays, setSpecialDays, library, notifs, setNotifs,
     channels, setChannels, settings, setSettings, profile, pauseAll: settings.pauseAll, toast: showToast, confirm, alert,
     updateRule, deleteRule, markRead, markAllRead, postNow, session, signOut, dataLoading, reload,
     toggleRuleActive, toggleChannelPause, togglePauseAll, connectChannel, connectTikTokChannel, connectThreadsChannel, threadsChannels, saveSettings,
@@ -518,9 +530,12 @@ export default function SinaraCast() {
                 {/* No top padding here: the sticky Topbar owns the top spacing.
                     (A negative-margin counter to scroller padding displaces sticky
                     elements from their resting position — see shell.jsx Topbar.) */}
-                <main id="content" className="sc-scroll" style={{ flex: 1, minWidth: 0, overflowY: "auto", overflowX: "hidden", padding: "0 var(--content-pad) 40px" }}>
+                <main id="content" className="sc-scroll" style={{ flex: 1, minWidth: 0, overflowY: "auto", overflowX: "hidden",
+                  // Phone: leave room for the fixed bottom bar (tab bar, or an editor's action bar).
+                  padding: isMobile ? "0 var(--content-pad) calc(96px + env(safe-area-inset-bottom))" : "0 var(--content-pad) 40px" }}>
                   {View ? <View key={view + (params.id || params.ch || "")} /> : <Stub name={view} />}
                 </main>
+                <BottomNav />
               </div>
               <Toast toast={toast} onClose={() => setToast(null)} />
               <ConfirmDialog open={!!confirmCfg} onClose={() => setConfirmCfg(null)} {...(confirmCfg || {})}

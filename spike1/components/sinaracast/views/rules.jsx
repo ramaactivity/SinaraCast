@@ -124,7 +124,11 @@ export function RulesView() {
         </div>
 
         {/* what's next inspector */}
-        {phase === "ready" && rules.length > 0 && selRule && <NextInspector r={selRule} b={b} ch={ch} />}
+        {phase === "ready" && rules.length > 0 && selRule && !app.isMobile && <NextInspector r={selRule} b={b} ch={ch} />}
+        {/* Phone: the inspector opens as a sheet from the card's "Atur hari ini". */}
+        {app.isMobile && <Modal open={!!sel && !!selRule} onClose={() => setSel(null)} width={460}>
+          {selRule && <NextInspector r={selRule} b={b} ch={ch} sheet />}
+        </Modal>}
         {phase === "loading" && <Panel style={{ height: 360 }}><Skeleton h={20} w="50%" /><div style={{ height: 14 }} /><Skeleton h={150} r={14} /></Panel>}
       </div>
     </div>
@@ -161,7 +165,7 @@ function RuleCard({ r, b, selected, onSelect, disabled }) {
   return (
     <Card pad={0} onClick={() => app.go("editor", { ch: r.ch, id: r.id })} style={{ borderColor: selected ? b.accent : "var(--line)", borderWidth: selected ? 1.5 : 1,
       boxShadow: selected ? "var(--shadow-md)" : "var(--shadow-sm)", overflow: "visible" }} hover>
-      <div onMouseEnter={onSelect} style={{ display: "flex", alignItems: "center", gap: app.isMobile ? 11 : 14, padding: "16px 18px", flexWrap: app.isMobile ? "wrap" : "nowrap" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: app.isMobile ? 11 : 14, padding: "16px 18px", flexWrap: app.isMobile ? "wrap" : "nowrap" }}>
         <MediaThumb seed={r.lastImg} src={r.thumbUrl} w={46} label="" />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 9, flexWrap: "wrap" }}>
@@ -209,7 +213,7 @@ function RuleCard({ r, b, selected, onSelect, disabled }) {
           : <span style={{ fontFamily: FR, fontSize: 12, color: "var(--ink-500)" }}>{t("Terbit berikutnya:")} <b style={{ color: "var(--ink-900)", fontWeight: 600 }}>{r.nextRun}</b></span>}
         <div style={{ marginLeft: "auto", display: "flex", gap: 8 }} onClick={e => e.stopPropagation()}>
           {r.todayStatus === "Failed" && <Button size="sm" variant="secondary" icon={<Icons.retry size={15} />} onClick={() => app.postNow(r, true)}>{t("Coba lagi")}</Button>}
-          <Button size="sm" variant="secondary" icon={<Icons.play size={15} />} disabled={disabled || !r.active} onClick={() => confirmPostNow(app, r)}>{t("Terbitkan sekarang")}</Button>
+          <Button size="sm" variant={selected && !app.isMobile ? "primary" : "secondary"} icon={<Icons.calendar size={15} />} onClick={onSelect}>{t("Atur hari ini")}</Button>
         </div>
       </div>
     </Card>
@@ -235,16 +239,16 @@ function CycleDots({ used, total, color }) {
 
 
 /* What's next inspector */
-function NextInspector({ r, b, ch }) {
+function NextInspector({ r, b, ch, sheet }) {
   const app = useApp();
   const [swap, setSwap] = uRl(false);
   const total = r.mode === "schedule" ? r.pools.weekday : r.pools.pool;
   const paused = ch.paused || ch.status === "Needs reconnect";
   return (
-    <Panel strong style={{ position: "sticky", top: 92 }}>
+    <Panel strong style={sheet ? { boxShadow: "none", border: "none" } : { position: "sticky", top: 92 }}>
       <SectionTitle sub={r.name}>{t("Terbit berikutnya")}</SectionTitle>
       <div style={{ display: "flex", gap: 14 }}>
-        <MediaThumb seed={r.lastImg} src={r.thumbUrl} w={92} label="9:16" />
+        <MediaThumb seed={r.lastImg} src={r.thumbUrl} w={92} label={t("Contoh")} />
         <div style={{ flex: 1 }}>
           <div style={{ fontFamily: FR, fontSize: 11, color: "var(--ink-400)" }}>{t("Dijadwalkan")}</div>
           <div style={{ fontFamily: FR, fontWeight: 600, fontSize: 15, color: "var(--ink-900)", margin: "2px 0 10px" }}>{r.nextRun}</div>
@@ -286,7 +290,9 @@ function rangeText(r) {
 function SwapModal({ open, onClose, r }) {
   const app = useApp();
   const [pick, setPick] = uRl(null);
-  const role = r.mode === "schedule" ? "weekday" : "single";
+  // Today's pool: Saturday/Sunday (WIB) draw from the weekend pool on "beda akhir pekan" schedules.
+  const wibDow = new Date(Date.now() + 7 * 3600e3).getUTCDay();
+  const role = r.mode === "schedule" ? (wibDow === 0 || wibDow === 6 ? "weekend" : "weekday") : "single";
   const imgs = (r.poolImages || []).filter(im => im.role === role);
   return (
     <Modal open={open} onClose={onClose} width={520}>

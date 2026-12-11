@@ -15,17 +15,64 @@ const PLAT = {
 };
 const brandAv = (name) => ({ name: name || "—", short: (name || "?").slice(0, 2).toUpperCase(), grad: "var(--primary-grad)" });
 
-const NAV = [
-  { id: "rules", label: "Jadwal Otomatis", icon: "rules" },
-  { id: "composer", label: "Buat Postingan", icon: "plus" },
-  { id: "planner", label: "Rencana Konten", icon: "layers" },
-  { id: "ideaBank", label: "Bank Ide", icon: "bookmark" },
-  { id: "calendar", label: "Kalender", icon: "calendar" },
-  { id: "specialdays", label: "Hari Spesial", icon: "sun" },
-  { id: "ringkasan", label: "Ringkasan", icon: "sparkle" },
-  { id: "activity", label: "Riwayat", icon: "activity" },
-  { id: "connections", label: "Manajemen Akun", icon: "connections" },
+// Grouped so the eye scans 4 labelled chunks instead of 9 equal rows (Miller).
+const NAV_GROUPS = [
+  { label: "BUAT", items: [
+    { id: "composer", label: "Buat Postingan", icon: "plus" },
+    { id: "rules", label: "Jadwal Otomatis", icon: "rules" },
+  ] },
+  { label: "RENCANA", items: [
+    { id: "calendar", label: "Kalender", icon: "calendar" },
+    { id: "planner", label: "Rencana Konten", icon: "layers" },
+    { id: "ideaBank", label: "Bank Ide", icon: "bookmark" },
+    { id: "specialdays", label: "Hari Spesial", icon: "sun" },
+  ] },
+  { label: "HASIL", items: [
+    { id: "ringkasan", label: "Ringkasan", icon: "sparkle" },
+    { id: "activity", label: "Riwayat", icon: "activity" },
+  ] },
+  { label: "AKUN", items: [
+    { id: "connections", label: "Manajemen Akun", icon: "connections" },
+  ] },
 ];
+
+// Phone tab bar: the four most-used places in the thumb zone, "Buat" in the middle
+// (Jakob: the Instagram layout people already know; Fitts: bottom of the screen).
+// Everything else stays one tap away behind "Menu".
+const TABS = [
+  { id: "calendar", label: "Kalender", icon: "calendar" },
+  { id: "rules", label: "Jadwal", icon: "rules" },
+  { id: "composer", label: "Buat", icon: "plus", main: true },
+  { id: "activity", label: "Riwayat", icon: "activity" },
+];
+// Editing screens bring their own bottom action bar, so the tab bar steps aside there.
+export const HIDE_TABS = new Set(["composer", "editor", "contentEditor"]);
+
+export function BottomNav() {
+  const app = useApp();
+  if (!app.isMobile || HIDE_TABS.has(app.view)) return null;
+  const tab = (id, label, icon, onClick, main) => {
+    const on = app.view === id;
+    const Ic = icon === "menu" ? MenuIcon : Icons[icon];
+    return (
+      <button key={id} onClick={onClick} aria-label={t(label)} style={{ flex: 1, minHeight: 56, border: "none", background: "transparent", cursor: "pointer",
+        display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 3, padding: "6px 0",
+        color: on ? "var(--primary-500)" : "var(--ink-500)", fontFamily: FS, fontSize: 10.5, fontWeight: on ? 600 : 500 }}>
+        {main
+          ? <span style={{ width: 46, height: 34, borderRadius: 999, display: "grid", placeItems: "center", background: "var(--primary-grad)", color: "#fff", boxShadow: "var(--shadow-sm)" }}><Ic size={20} sw={2.2} /></span>
+          : <Ic size={21} sw={on ? 2.1 : 1.7} />}
+        <span>{t(label)}</span>
+      </button>
+    );
+  };
+  return (
+    <nav style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 40, display: "flex", alignItems: "stretch",
+      padding: "0 6px env(safe-area-inset-bottom)", background: "var(--surface)", borderTop: "1px solid var(--line)", boxShadow: "0 -6px 20px rgba(62,67,81,.07)" }}>
+      {TABS.map((x) => tab(x.id, x.label, x.icon, () => app.go(x.id), x.main))}
+      {tab("__menu", "Menu", "menu", app.openMenu)}
+    </nav>
+  );
+}
 
 const MenuIcon = ({ size = 22 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
@@ -145,9 +192,13 @@ export function Sidebar({ mobile, open, onClose }) {
       </div>
 
       {/* nav */}
-      <nav style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-        <div style={{ fontFamily: FS, fontSize: 10, fontWeight: 600, letterSpacing: ".1em", color: "var(--ink-400)", padding: "0 12px 8px" }}>{t("MENU")}</div>
-        {NAV.map(n => <NavItem key={n.id} n={n} active={app.view === n.id} onClick={() => app.go(n.id)} />)}
+      <nav style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+        {NAV_GROUPS.map((g, gi) => (
+          <React.Fragment key={g.label}>
+            <div style={{ fontFamily: FS, fontSize: 10, fontWeight: 600, letterSpacing: ".1em", color: "var(--ink-400)", padding: `${gi ? 10 : 0}px 12px 5px` }}>{t(g.label)}</div>
+            {g.items.map(n => <NavItem key={n.id} n={n} active={app.view === n.id} onClick={() => app.go(n.id)} />)}
+          </React.Fragment>
+        ))}
       </nav>
 
       <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 10 }}>
@@ -244,6 +295,16 @@ export function Topbar({ title, sub, right }) {
   );
 
   if (mobile) {
+    // Phone: page actions scroll with the page instead of riding in the sticky header
+    // (a wrapped 2-row header ate ~170px of every screen).
+    return (
+      <>
+      {mobileHeader()}
+      {right && <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, margin: "-10px 0 18px" }}>{right}</div>}
+      </>
+    );
+  }
+  function mobileHeader() {
     return (
       <header style={{ ...stickyBase, display: "flex", flexDirection: "column", gap: 12, padding: "14px var(--content-pad) 10px" }}>
         {feather}
@@ -255,7 +316,6 @@ export function Topbar({ title, sub, right }) {
           </div>
           {bell}
         </div>
-        {right && <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>{right}</div>}
       </header>
     );
   }

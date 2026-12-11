@@ -6,6 +6,7 @@ import { Topbar } from "../shell";
 import { Panel, Button, Select, Skeleton, EmptyState, Sparkline, PlatIcon } from "../ui";
 import { PLATFORM } from "./contentEditor";
 import { t } from "../i18n";
+import { loadRunStats } from "../dataLayer";
 const { useState: uRk } = React;
 const FRk = "var(--font)";
 
@@ -66,15 +67,6 @@ function DeltaChip({ label, delta }) {
   );
 }
 
-function Stat({ label, value, sub, color }) {
-  return (
-    <div style={{ minWidth: 0 }}>
-      <div style={{ fontFamily: FRk, fontSize: 11.5, color: "var(--ink-400)", fontWeight: 500 }}>{label}</div>
-      <div style={{ fontFamily: FRk, fontSize: 22, fontWeight: 700, color: color || "var(--ink-900)", margin: "3px 0 1px", letterSpacing: "-.02em" }}>{value}</div>
-      <div style={{ fontFamily: FRk, fontSize: 11, color: "var(--ink-400)" }}>{sub}</div>
-    </div>
-  );
-}
 const Div = () => <div style={{ width: 1, alignSelf: "stretch", background: "var(--line)" }} />;
 
 export function RingkasanView() {
@@ -86,14 +78,22 @@ export function RingkasanView() {
   // Reset the month filter on brand switch (month options are per-brand).
   React.useEffect(() => { setMonth("all"); }, [app.brand]);
 
+  // All-time totals come from the DB aggregate; the loaded runs only cover the latest 150 rows.
+  const acctKey = accounts.map(a => a.id).sort().join(",");
+  const [stats, setStats] = uRk(null); // null = loading, { rows } | { error }
+  React.useEffect(() => {
+    let live = true; setStats(null);
+    loadRunStats(acctKey ? acctKey.split(",") : []).then(rows => live && setStats({ rows }), e => live && setStats({ error: e }));
+    return () => { live = false; };
+  }, [acctKey]);
+
   const brandPlans = (app.plans || []).filter(p => p.brandId === app.brand);
-  const monthsPresent = [...new Set(brandPlans.map(p => p.ym).filter(Boolean))].sort().reverse();
+  const monthsPresent = [...new Set([...brandPlans.map(p => p.ym), ...(stats?.rows || []).map(r => r.ym)].filter(Boolean))].sort().reverse();
   const monthOpts = [{ value: "all", label: t("Semua waktu") }, ...monthsPresent.map(ym => { const [Y, M] = ym.split("-"); return { value: ym, label: `${t(MONTH_FULL[+M - 1])} ${Y}` }; })];
   const scoped = month === "all" ? brandPlans : brandPlans.filter(p => p.ym === month);
 
   const byStatus = {}; PLAN_ORDER.forEach(s => { const n = scoped.filter(p => p.status === s).length; if (n) byStatus[s] = n; });
   const byPlatform = {}; scoped.forEach(p => { byPlatform[p.platform] = (byPlatform[p.platform] || 0) + 1; });
-  const postedCt = scoped.filter(p => p.status === "posted").length;
   const inProgress = scoped.filter(p => !["posted"].includes(p.status)).length;
 
   // ---- per-post performance: published runs in this brand + time scope ----
@@ -101,22 +101,23 @@ export function RingkasanView() {
   const pubRuns = (app.runs || []).filter(r => r.status === "Published" && acctIds.has(r.ch) && (month === "all" || (r.dateWib || "").startsWith(month)));
   const runsWithM = pubRuns.filter(r => r.hasMetrics);
 
-  // aggregate = auto-pulled run metrics + manually-filled planner metrics.
-  // Plans whose metrics came from auto_ig mirror a run's media — skip to avoid double count.
-  const withMetrics = scoped.filter(p => p.status === "posted" && p.m && Object.values(p.m).some(v => v != null));
-  const manualPlans = withMetrics.filter(p => p.metricsSource === "manual");
-  const sum = (k) =>
-    runsWithM.reduce((a, r) => a + (Number(r.m?.[k]) || 0), 0) +
-    manualPlans.reduce((a, p) => a + (Number(p.m?.[k]) || 0), 0);
-  const sumComments = sum("comments") + runsWithM.reduce((a, r) => a + (Number(r.m?.replies) || 0), 0);
-  const metricCt = runsWithM.length + manualPlans.length;
-  const perf = [
-    { k: "views", label: "Dilihat", icon: <Icons.eye size={15} /> },
-    { k: "reach", label: "Jangkauan", icon: <Icons.user size={15} /> },
-    { k: "likes", label: "Suka", icon: <Icons.heart size={15} /> },
-    { k: "comments", label: "Komentar & balasan", icon: <Icons.comment size={15} />, value: sumComments },
-    { k: "shares", label: "Dibagikan", icon: <Icons.send size={15} /> },
-    { k: "saves", label: "Disimpan", icon: <Icons.bookmark size={15} /> },
+  // aggregate = DB run totals (all published posts in scope) + manually-filled planner metrics.
+  // Plans whose metrics came from auto_ig mirror a run's media, so they are skipped to avoid double counting.
+  const statRows = (stats?.rows || []).filter(r => month === "all" || r.ym === month);
+  const manualPlans = scoped.filter(p => p.status === "posted" && p.metricsSource === "manual" && p.m && Object.values(p.m).some(v => v != null));
+  const sum = (k) => statRows.reduce((a, r) => a + (r[k] || 0), 0) + manualPlans.reduce((a, p) => a + (Number(p.m?.[k]) || 0), 0);
+  const postsCt = statRows.reduce((a, r) => a + r.posts, 0) + scoped.filter(p => p.status === "posted" && !p.linked).length;
+  const metricCt = statRows.reduce((a, r) => a + r.with_metrics, 0) + manualPlans.length;
+  const perPost = (k) => metricCt ? Math.round(sum(k) / metricCt) : null;
+  const firstYm = monthsPresent[monthsPresent.length - 1];
+  const scopeLabel = month === "all"
+    ? (firstYm ? t("sejak {0}", [`${t(MONTH_FULL[+firstYm.slice(5) - 1])} ${firstYm.slice(0, 4)}`]) : "")
+    : monthOpts.find(o => o.value === month)?.label;
+  const minor = [
+    { k: "likes", label: "suka", icon: <Icons.heart size={14} /> },
+    { k: "comments", label: "komentar & balasan", icon: <Icons.comment size={14} />, value: sum("comments") + sum("replies") },
+    { k: "shares", label: "dibagikan", icon: <Icons.send size={14} /> },
+    { k: "saves", label: "disimpan", icon: <Icons.bookmark size={14} /> },
   ];
   const topRun = [...runsWithM].sort((a, z) => (z.m?.views ?? z.m?.reach ?? 0) - (a.m?.views ?? a.m?.reach ?? 0))[0];
 
@@ -133,16 +134,22 @@ export function RingkasanView() {
 
       {phase === "ready" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          {/* content totals */}
-          <Panel pad={18}>
-            <div style={app.isMobile ? { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 } : { display: "flex", alignItems: "center", gap: 26 }}>
-              <Stat label={t("Total konten")} value={scoped.length} sub={month === "all" ? t("{0} akun", [accounts.length]) : monthOpts.find(o => o.value === month)?.label} />
+          {/* headline: one big number (real publishes), the rest as quiet supporting facts */}
+          <Panel pad={20}>
+            <div style={{ display: "flex", alignItems: app.isMobile ? "flex-start" : "center", gap: app.isMobile ? 14 : 28, flexDirection: app.isMobile ? "column" : "row" }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontFamily: FRk, fontSize: 40, fontWeight: 700, color: "var(--ink-900)", letterSpacing: "-.03em", lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
+                  {stats ? (stats.error ? "—" : postsCt.toLocaleString("id-ID")) : <Skeleton w={90} h={38} />}
+                </div>
+                <div style={{ fontFamily: FRk, fontSize: 13, color: "var(--ink-600)", marginTop: 6 }}>{t("postingan terbit")}{scopeLabel ? ` · ${scopeLabel}` : ""}</div>
+                {stats?.error && <div style={{ fontFamily: FRk, fontSize: 12, color: "var(--st-failed)", marginTop: 6 }}>{t("Angka belum bisa dimuat. Muat ulang halaman sebentar lagi.")}</div>}
+              </div>
               {!app.isMobile && <Div />}
-              <Stat label={t("Sudah diposting")} value={postedCt} sub={t("terbit")} color="var(--st-success)" />
-              {!app.isMobile && <Div />}
-              <Stat label={t("Dalam proses")} value={inProgress} sub={t("ide → siap")} />
-              {!app.isMobile && <Div />}
-              <Stat label={t("Akun")} value={accounts.length} sub={t("sosial media")} />
+              <div style={{ display: "flex", flexDirection: "column", gap: 7, fontFamily: FRk, fontSize: 13, color: "var(--ink-600)" }}>
+                {perPost("views") != null && <span><b style={{ color: "var(--ink-900)" }}>{fmtCompact(perPost("views"))}</b> {t("dilihat rata-rata per postingan")}</span>}
+                <span><b style={{ color: "var(--ink-900)" }}>{scoped.length}</b> {t("rencana konten")}{inProgress ? `, ${t("{0} masih diproses", [inProgress])}` : ""}</span>
+                <span><b style={{ color: "var(--ink-900)" }}>{accounts.length}</b> {t("akun di brand ini")}</span>
+              </div>
             </div>
           </Panel>
 
@@ -237,27 +244,36 @@ export function RingkasanView() {
             <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 14, flexWrap: "wrap", gap: 8 }}>
               <div>
                 <div style={{ fontFamily: FRk, fontWeight: 600, fontSize: 16, color: "var(--ink-900)" }}>{t("Performa konten")}</div>
-                <div style={{ fontFamily: FRk, fontSize: 12.5, color: "var(--ink-400)", marginTop: 2 }}>{t("Dijumlahkan dari")} {metricCt} {t("konten yang metriknya terisi")}</div>
+                <div style={{ fontFamily: FRk, fontSize: 12.5, color: "var(--ink-400)", marginTop: 2 }}>{t("Dari {0} postingan yang metriknya sudah tercatat", [metricCt.toLocaleString("id-ID")])}</div>
               </div>
             </div>
-            {metricCt === 0 ? (
+            {!stats ? <Skeleton h={70} /> : metricCt === 0 ? (
               <div style={{ fontFamily: FRk, fontSize: 12.5, color: "var(--ink-400)", lineHeight: 1.5, background: "rgba(140,144,158,.07)", borderRadius: 12, padding: "14px 16px" }}>
                 {t("Belum ada metrik. Angka tertarik otomatis setelah konten terbit: Story diambil menjelang 24 jam tayang, Feed, Reels & Threads diperbarui tiap hari.")}
               </div>
             ) : (
               <>
-                <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "1fr 1fr" : "repeat(3, 1fr)", gap: 12 }}>
-                  {perf.map(({ k, label, icon, value }) => (
-                    <div key={k} style={{ border: "1px solid var(--line)", borderRadius: 14, padding: "13px 15px", background: "var(--surface)" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 7, fontFamily: FRk, fontSize: 11.5, color: "var(--ink-400)", fontWeight: 500 }}><span style={{ color: "var(--ink-300)" }}>{icon}</span>{label}</div>
-                      <div style={{ fontFamily: FRk, fontSize: 24, fontWeight: 700, color: "var(--ink-900)", marginTop: 5, letterSpacing: "-.02em" }}>{fmtCompact(value ?? sum(k))}</div>
+                <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "1fr" : "1fr 1fr", gap: 12 }}>
+                  {[
+                    { label: t("Total dilihat"), value: fmtCompact(sum("views")), icon: <Icons.eye size={15} /> },
+                    { label: t("Jangkauan rata-rata per postingan"), value: fmtCompact(perPost("reach")), icon: <Icons.user size={15} />, hint: t("Orang yang sama bisa melihat beberapa postingan, jadi jangkauan tidak dijumlahkan") },
+                  ].map(x => (
+                    <div key={x.label} style={{ border: "1px solid var(--line)", borderRadius: 14, padding: "14px 16px", background: "var(--surface)" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 7, fontFamily: FRk, fontSize: 12, color: "var(--ink-500)", fontWeight: 500 }}><span style={{ color: "var(--ink-300)" }}>{x.icon}</span>{x.label}</div>
+                      <div style={{ fontFamily: FRk, fontSize: 28, fontWeight: 700, color: "var(--ink-900)", marginTop: 4, letterSpacing: "-.02em", fontVariantNumeric: "tabular-nums" }}>{x.value}</div>
+                      {x.hint && <div style={{ fontFamily: FRk, fontSize: 11.5, color: "var(--ink-400)", marginTop: 2, lineHeight: 1.4 }}>{x.hint}</div>}
                     </div>
+                  ))}
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 18px", marginTop: 12, fontFamily: FRk, fontSize: 13, color: "var(--ink-600)" }}>
+                  {minor.map(({ k, label, icon, value }) => (
+                    <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ color: "var(--ink-300)", display: "inline-flex" }}>{icon}</span><b style={{ color: "var(--ink-900)", fontVariantNumeric: "tabular-nums" }}>{fmtCompact(value ?? sum(k))}</b> {t(label)}</span>
                   ))}
                 </div>
                 {topRun && (
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, fontFamily: FRk, fontSize: 12, color: "var(--ink-500)" }}>
                     <Icons.sparkle size={14} style={{ color: "#E0922A", flex: "0 0 auto" }} />
-                    <span>{t("Paling banyak dilihat:")} <b style={{ color: "var(--ink-800)" }}>{topRun.rule}</b> · {fmtCompact(topRun.m?.views ?? topRun.m?.reach)} {topRun.m?.views != null ? t("dilihat") : t("jangkauan")} · {fmtDay(topRun.dateWib)}</span>
+                    <span>{t("Paling banyak dilihat dari postingan terbaru:")} <b style={{ color: "var(--ink-800)" }}>{topRun.rule}</b> · {fmtCompact(topRun.m?.views ?? topRun.m?.reach)} {topRun.m?.views != null ? t("dilihat") : t("jangkauan")} · {fmtDay(topRun.dateWib)}</span>
                   </div>
                 )}
               </>
@@ -265,7 +281,7 @@ export function RingkasanView() {
           </Panel>
 
           {/* per-post performance list */}
-          <PerContent runs={pubRuns} isMobile={app.isMobile} />
+          <PerContent runs={pubRuns} isMobile={app.isMobile} partial={stats?.rows && pubRuns.length < postsCt} />
 
         </div>
       )}
@@ -307,7 +323,7 @@ const METRIC_COLS = [
   { k: "saves", label: "Disimpan", icon: (s) => <Icons.bookmark size={s} /> },
 ];
 
-function PerContent({ runs, isMobile }) {
+function PerContent({ runs, isMobile, partial }) {
   const [sort, setSort] = uRk("recent");
   const [showAll, setShowAll] = uRk(false);
   const sorted = sort === "recent" ? runs
@@ -344,7 +360,7 @@ function PerContent({ runs, isMobile }) {
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14, flexWrap: "wrap", gap: 10 }}>
         <div>
           <div style={{ fontFamily: FRk, fontWeight: 600, fontSize: 16, color: "var(--ink-900)" }}>{t("Performa per konten")}</div>
-          <div style={{ fontFamily: FRk, fontSize: 12.5, color: "var(--ink-400)", marginTop: 2 }}>{t("Metrik tertarik otomatis dari Instagram dan Threads per postingan")}</div>
+          <div style={{ fontFamily: FRk, fontSize: 12.5, color: "var(--ink-400)", marginTop: 2 }}>{partial ? t("{0} postingan terbaru, metrik tertarik otomatis dari Instagram dan Threads", [runs.length]) : t("Metrik tertarik otomatis dari Instagram dan Threads per postingan")}</div>
         </div>
         {runs.length > 1 && <div style={{ width: 178 }}><Select size="sm" value={sort} onChange={setSort} options={SORTS} /></div>}
       </div>

@@ -101,7 +101,7 @@ export function IconButton({ icon, tip, active, tone = "neutral", size = 38, onC
   };
   const t = tones[tone];
   return (
-    <button {...p} onClick={onClick} title={tip}
+    <button {...p} onClick={onClick} title={tip} aria-label={p["aria-label"] || tip} className="sc-hit"
       onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
       style={{ width: size, height: size, borderRadius: 11, border: "none", cursor: "pointer",
         background: t.bg, color: t.fg, display: "grid", placeItems: "center", transition: "background .15s", flex: "0 0 auto", ...style }}>
@@ -165,7 +165,7 @@ export function Status({ s, pulse }) {
 export function Toggle({ on, onChange, size = "md" }) {
   const w = size === "sm" ? 38 : 46, h = size === "sm" ? 22 : 26, k = h - 6;
   return (
-    <button onClick={() => onChange && onChange(!on)} style={{
+    <button onClick={() => onChange && onChange(!on)} className="sc-hit" role="switch" aria-checked={!!on} style={{
       width: w, height: h, borderRadius: 999, border: "none", cursor: "pointer", padding: 0,
       background: on ? "var(--green-grad)" : "var(--track)", position: "relative", transition: "background .2s",
       boxShadow: on ? "inset 0 1px 3px rgba(95,190,107,.4)" : "inset 0 1px 3px rgba(0,0,0,.08)", flex: "0 0 auto",

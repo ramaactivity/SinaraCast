@@ -186,7 +186,7 @@ function StoryDates({ dates, setDates }) {
 
 function QuickChip({ on, children, onClick }) {
   return (
-    <button onClick={onClick} style={{ border: on ? "1px solid var(--primary-300)" : "1px solid var(--line)", background: on ? "var(--primary-100)" : "var(--surface)",
+    <button onClick={onClick} className="sc-hit" style={{ border: on ? "1px solid var(--primary-300)" : "1px solid var(--line)", background: on ? "var(--primary-100)" : "var(--surface)",
       color: on ? "#E0922A" : "var(--ink-500)", fontFamily: FCo, fontSize: 11.5, fontWeight: 600, padding: "5px 11px", borderRadius: 999, cursor: "pointer", transition: "all .14s" }}>{children}</button>
   );
 }
@@ -244,6 +244,7 @@ export function ComposerView() {
   const coverFileRef = useRef(null);
   const coverVidRef = useRef(null);
   const fileRef = useRef(null);
+  const loadedRef = useRef({ caption: "", media: "" }); // what the saved post looked like (edit mode)
   const replaceIdxRef = useRef(null); // when set, the next upload replaces this media index
   function startReplace(idx) { replaceIdxRef.current = idx; fileRef.current?.click(); }
 
@@ -272,6 +273,7 @@ export function ComposerView() {
       if (post.cover_path) { setCoverMode("image"); setCoverImg({ storage_path: post.cover_path, url: coverUrl }); }
       else if (post.cover_offset_ms != null) { setCoverMode("frame"); setCoverMs(post.cover_offset_ms); }
       setMedia(m || []);
+      loadedRef.current = { caption: post.caption || "", media: (m || []).map((x) => x.storage_path).join("|") };
       setLoading(false);
     }).catch(() => active && setLoading(false));
     return () => { active = false; };
@@ -352,6 +354,9 @@ export function ComposerView() {
   const tkValid = !isTikVid || (tk.musicOk && (!tk.commercial || tk.yourBrand || tk.branded) && !(tk.branded && tk.privacy === "SELF_ONLY"));
   // Feed needs a caption; others optional. All need media, except Threads (text OR media).
   const hasBody = isTh ? (media.length > 0 || !!caption.trim()) : media.length > 0;
+  // Unsaved input → leaving the page asks first (see go() in SinaraCast.jsx).
+  const dirty = !(postId && ["published", "publishing"].includes(origStatus)) && (caption.trim() !== loadedRef.current.caption.trim() || media.map((x) => x.storage_path).join("|") !== loadedRef.current.media);
+  useEffect(() => { app.setLeaveGuard(dirty || null); return () => app.setLeaveGuard(null); }, [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
   const isManual = isStory && manual;
   const tgOk = !!app.settings?.telegram?.connected;
   // A time that has already passed would publish within a minute, not "at" that time.
@@ -524,6 +529,7 @@ export function ComposerView() {
       // actually scheduled to publish, connect them so the plan auto-fills on publish.
       const linked = planId && !postId && status === "scheduled";
       if (linked) await linkPlanToOneoff(planId, newPostId);
+      app.setLeaveGuard(null); // saved: leaving is safe now
       await app.reload();
       app.toast(linked ? t("Konten terhubung & dijadwalkan otomatis ✓") : postId ? t("Perubahan disimpan") : (status === "scheduled" ? (dates.length > 1 ? t("Dijadwalkan di {0} tanggal, jam {1} WIB", [dates.length, time]) : t("Postingan dijadwalkan {0} {1} WIB", [fmtDateID(date), time.replace(":", ".")])) : t("Disimpan sebagai draf")), "success");
       app.go(linked ? "contentEditor" : "calendar", linked ? { id: planId } : { ym: date.slice(0, 7) });
@@ -549,6 +555,7 @@ export function ComposerView() {
       onConfirm: async () => {
         try {
           await deleteScheduledPost(postId, { scope: many ? "series" : "one" });
+          app.setLeaveGuard(null);
           await app.reload();
           app.toast(many ? t("{0} tanggal dihapus", [dates.length]) : t("Postingan dihapus"), "success");
           app.go("calendar");
@@ -589,15 +596,28 @@ export function ComposerView() {
     return out.sort((a, b) => b._key.localeCompare(a._key)).slice(0, 8);
   })();
 
+  const saveButtons = (
+    <>
+      <Button variant="secondary" style={app.isMobile ? { flex: "0 0 auto" } : undefined} icon={saving ? <Spinner size={15} /> : <Icons.layers size={16} />} disabled={saving || !hasBody || locked} onClick={() => save("draft")}>{t("Simpan draf")}</Button>
+      <Button variant="primary" style={app.isMobile ? { flex: 1 } : undefined} icon={saving ? <Spinner size={15} color="#fff" /> : <Icons.calendar size={16} />} disabled={saving || locked} onClick={() => save("scheduled")}>{postId ? t("Simpan & jadwalkan") : dates.length > 1 ? t("Jadwalkan {0} tanggal", [dates.length]) : t("Jadwalkan")}</Button>
+    </>
+  );
+
   return (
     <div>
       <Topbar title={postId ? t("Edit Postingan") : t("Buat Postingan")} sub={<span style={{ display: "inline-flex", alignItems: "center", gap: 7, maxWidth: "100%" }}><BrandAvatar brand={b} src={channel.avatarUrl} size={18} /> <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.name} · {channel.handle}</span></span>}
         right={<div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
           <Button variant="ghost" icon={<Icons.chevLeft size={17} />} onClick={() => app.go("calendar")}>{t("Kembali")}</Button>
           {postId && <Button variant="danger" icon={<Icons.trash size={15} />} disabled={saving} onClick={remove}>{t("Hapus")}</Button>}
-          <Button variant="secondary" icon={saving ? <Spinner size={15} /> : <Icons.layers size={16} />} disabled={saving || !hasBody || locked} onClick={() => save("draft")}>{t("Simpan draf")}</Button>
-          <Button variant="primary" icon={saving ? <Spinner size={15} color="#fff" /> : <Icons.calendar size={16} />} disabled={saving || locked} onClick={() => save("scheduled")}>{postId ? t("Simpan & jadwalkan") : dates.length > 1 ? t("Jadwalkan {0} tanggal", [dates.length]) : t("Jadwalkan")}</Button>
+          {!app.isMobile && saveButtons}
         </div>} />
+      {/* Phone: the two save actions sit in a fixed bar in the thumb zone (Fitts). */}
+      {app.isMobile && (
+        <div style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 40, display: "flex", gap: 10, padding: "10px 16px calc(10px + env(safe-area-inset-bottom))",
+          background: "var(--surface)", borderTop: "1px solid var(--line)", boxShadow: "0 -6px 20px rgba(62,67,81,.07)" }}>
+          {saveButtons}
+        </div>
+      )}
 
       {locked && <div style={{ display: "flex", gap: 9, marginBottom: 16, background: "var(--green-100)", borderRadius: 12, padding: "11px 14px" }}>
         <Icons.checkCircle size={16} style={{ color: "var(--green-500)", flex: "0 0 auto", marginTop: 1 }} />

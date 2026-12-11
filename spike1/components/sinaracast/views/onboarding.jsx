@@ -73,7 +73,7 @@ export function OnboardingView() {
 const STEP_BODY = {
   biz: ["Ubah Instagram ke akun Profesional", ["Di aplikasi Instagram, buka Pengaturan, lalu Jenis akun dan alat.", "Pilih Beralih ke akun profesional, lalu pilih Bisnis atau Kreator.", "Akun pribadi belum bisa diposting otomatis, jadi langkah ini wajib."]],
   connect: ["Sambungkan akun", ["Klik ‘Sambungkan akun’, jendela Instagram akan terbuka.", "Masuk & beri izin (untuk memposting konten).", "Ulangi untuk tiap akun (maks 4)."]],
-  telegram: ["Siapkan Telegram", ["Klik ‘Hubungkan Telegram’, bot SinaraCast akan terbuka.", "Tekan Start di Telegram.", "Otomatis tersambung. Pemberitahuan posting akan masuk ke sana."]],
+  telegram: ["Siapkan Telegram", ["Klik ‘Sambungkan Telegram’, bot SinaraCast akan terbuka.", "Tekan Start di Telegram.", "Otomatis tersambung. Pemberitahuan posting akan masuk ke sana."]],
 };
 
 function StepDetail({ step, idx, total, onComplete, onBack, app }) {
@@ -93,7 +93,7 @@ function StepDetail({ step, idx, total, onComplete, onBack, app }) {
       <div style={{ display: "flex", gap: 10 }}>
         {idx > 0 && <Button variant="secondary" icon={<Icons.chevLeft size={17} />} onClick={onBack}>{t("Sebelumnya")}</Button>}
         <div style={{ marginLeft: "auto" }}>
-          <Button variant="primary" icon={step.done ? <Icons.check size={17} /> : <Icons.chevRight size={17} />} iconRight onClick={onComplete}>{step.done ? t("Selesai") : step.id === "connect" ? t("Sambungkan akun") : step.id === "telegram" ? t("Hubungkan Telegram") : t("Tandai selesai")}</Button>
+          <Button variant="primary" icon={step.done ? <Icons.check size={17} /> : <Icons.chevRight size={17} />} iconRight onClick={onComplete}>{step.done ? t("Selesai") : step.id === "connect" ? t("Sambungkan akun") : step.id === "telegram" ? t("Sambungkan Telegram") : t("Tandai selesai")}</Button>
         </div>
       </div>
     </div>

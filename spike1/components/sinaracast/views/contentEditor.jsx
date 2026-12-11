@@ -76,9 +76,11 @@ export function ContentEditorView() {
   const [recurringRuleId, setRecurringRuleId] = uCE(null);
   const [showRulePicker, setShowRulePicker] = uCE(false);
   const [extraStages, setExtraStages] = uCE(false);
+  const [moreOpen, setMoreOpen] = uCE(false);
   const [saving, setSaving] = uCE(false);
   const [loading, setLoading] = uCE(!!planId);
 
+  const hasMore = !!(contentType || pillar || format || goal || referenceImages.length || storyboard.length || referenceUrl || briefUrl || designUrl);
   const setMetric = (k, v) => setM((s) => ({ ...s, [k]: v.replace(/[^\d]/g, "") }));
 
   // Load existing plan when editing.
@@ -183,7 +185,7 @@ export function ContentEditorView() {
   // "Jadwalkan otomatis via SinaraCast" → persist, then open the composer to build
   // the linked one-off (it links back on schedule). IG only.
   async function scheduleAuto() {
-    if (!igAccount) { app.toast(t("Hubungkan akun Instagram di brand ini dulu (Manajemen Akun)."), "error"); return; }
+    if (!igAccount) { app.toast(t("Sambungkan akun Instagram di brand ini dulu (Manajemen Akun)."), "error"); return; }
     const id = await persist();
     if (!id) return;
     app.go("composer", { ch: igAccount.id, planId: id });
@@ -270,22 +272,12 @@ export function ContentEditorView() {
               : plat.auto
                 ? <div style={{ display: "flex", gap: 9, marginTop: 14, background: "rgba(140,144,158,.09)", borderRadius: 11, padding: "10px 12px" }}>
                     <Icons.info size={15} style={{ color: "var(--ink-400)", flex: "0 0 auto", marginTop: 1 }} />
-                    <span style={{ fontFamily: FCE, fontSize: 11.5, color: "var(--ink-600)", lineHeight: 1.45 }}>{t("Brand ini belum punya akun Instagram terhubung.")} <b onClick={() => app.go("connections")} style={{ color: "var(--primary-500)", cursor: "pointer" }}>{t("Hubungkan akun IG")}</b> {t("supaya bisa terbit otomatis. Sementara ini, rencanakan & lacak manual.")}</span>
+                    <span style={{ fontFamily: FCE, fontSize: 11.5, color: "var(--ink-600)", lineHeight: 1.45 }}>{t("Brand ini belum punya akun Instagram terhubung.")} <b onClick={() => app.go("connections")} style={{ color: "var(--primary-500)", cursor: "pointer" }}>{t("Sambungkan akun Instagram")}</b> {t("supaya bisa terbit otomatis. Sementara ini, rencanakan & lacak manual.")}</span>
                   </div>
                 : <div style={{ display: "flex", gap: 9, marginTop: 14, background: "rgba(140,144,158,.09)", borderRadius: 11, padding: "10px 12px" }}>
                     <Icons.info size={15} style={{ color: "var(--ink-400)", flex: "0 0 auto", marginTop: 1 }} />
                     <span style={{ fontFamily: FCE, fontSize: 11.5, color: "var(--ink-600)", lineHeight: 1.45 }}><b>{t("Terbit otomatis: segera hadir")}</b> {t("untuk")} {t(plat.label)}{t(". Untuk sekarang, rencanakan & lacak manual (tandai Terposting + tempel link sendiri).")}</span>
                   </div>}
-          </Panel>
-
-          <Panel>
-            <SectionTitle sub={t("Tipe, pilar, format, dan tujuan")}>{t("Strategi")}</SectionTitle>
-            <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "1fr" : "1fr 1fr", gap: 14 }}>
-              <Field label={t("Tipe konten")}><Input value={contentType} onChange={(e) => setContentType(e.target.value)} placeholder={t("mis. Edukasi, Promosi")} /></Field>
-              <Field label={t("Pilar konten")}><Input value={pillar} onChange={(e) => setPillar(e.target.value)} placeholder={t("mis. Di balik layar")} /></Field>
-              <Field label={t("Format")}><Select value={format} onChange={setFormat} options={FORMAT_OPTS} placeholder={t("Pilih format…")} /></Field>
-              <Field label={t("Tujuan")}><Select value={goal} onChange={setGoal} options={GOAL_OPTS} placeholder={t("Pilih tujuan…")} /></Field>
-            </div>
           </Panel>
 
           <PlanAI
@@ -304,6 +296,18 @@ export function ContentEditorView() {
             <Field label={t("Catatan")} style={{ marginTop: 14 }}><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} style={{ minHeight: 64 }} placeholder={t("Catatan produksi, ide visual, dll.")} /></Field>
           </Panel>
 
+          {/* Hick: strategy, moodboard and production links are optional, so they stay folded until wanted */}
+          {(moreOpen || hasMore) ? <>
+          <Panel>
+            <SectionTitle sub={t("Tipe, pilar, format, dan tujuan")}>{t("Strategi")}</SectionTitle>
+            <div style={{ display: "grid", gridTemplateColumns: app.isMobile ? "1fr" : "1fr 1fr", gap: 14 }}>
+              <Field label={t("Tipe konten")}><Input value={contentType} onChange={(e) => setContentType(e.target.value)} placeholder={t("mis. Edukasi, Promosi")} /></Field>
+              <Field label={t("Pilar konten")}><Input value={pillar} onChange={(e) => setPillar(e.target.value)} placeholder={t("mis. Di balik layar")} /></Field>
+              <Field label={t("Format")}><Select value={format} onChange={setFormat} options={FORMAT_OPTS} placeholder={t("Pilih format…")} /></Field>
+              <Field label={t("Tujuan")}><Select value={goal} onChange={setGoal} options={GOAL_OPTS} placeholder={t("Pilih tujuan…")} /></Field>
+            </div>
+          </Panel>
+
           <VisualBoard
             token={app.session?.access_token} toast={app.toast}
             brandName={brandObj.name} platform={platform} persona={account?.aiPersona || null}
@@ -319,6 +323,11 @@ export function ContentEditorView() {
             <Field label={t("Brief (Google Docs)")} style={{ marginTop: 14 }}><Input value={briefUrl} onChange={(e) => setBriefUrl(e.target.value)} icon={<Icons.external size={16} />} placeholder="https://docs.google.com/…" /></Field>
             <Field label={t("Desain (Canva / Drive)")} style={{ marginTop: 14 }}><Input value={designUrl} onChange={(e) => setDesignUrl(e.target.value)} icon={<Icons.image size={16} />} placeholder="https://canva.com/…" /></Field>
           </Panel>
+          </> : (
+            <button onClick={() => setMoreOpen(true)} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 48, border: "1.5px dashed var(--line)", borderRadius: 16, background: "transparent", color: "var(--ink-600)", fontFamily: FCE, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+              <Icons.plus size={15} /> {t("Detail lainnya: strategi, papan visual, tautan produksi")}
+            </button>
+          )}
         </div>
 
         {/* side column: status & hasil */}
@@ -394,7 +403,7 @@ export function ContentEditorView() {
               ) : !canAuto ? (
                 <div style={{ display: "flex", gap: 9, padding: "10px 12px", background: "rgba(140,144,158,.09)", borderRadius: 11 }}>
                   <Icons.info size={15} style={{ color: "var(--ink-400)", flex: "0 0 auto", marginTop: 1 }} />
-                  <span style={{ fontFamily: FCE, fontSize: 12, color: "var(--ink-600)", lineHeight: 1.45 }}>{t("Brand ini belum punya akun Instagram terhubung.")} <b onClick={() => app.go("connections")} style={{ color: "var(--primary-500)", cursor: "pointer" }}>{t("Hubungkan akun IG")}</b> {t("untuk menjadwalkan otomatis.")}</span>
+                  <span style={{ fontFamily: FCE, fontSize: 12, color: "var(--ink-600)", lineHeight: 1.45 }}>{t("Brand ini belum punya akun Instagram terhubung.")} <b onClick={() => app.go("connections")} style={{ color: "var(--primary-500)", cursor: "pointer" }}>{t("Sambungkan akun Instagram")}</b> {t("untuk menjadwalkan otomatis.")}</span>
                 </div>
               ) : (
                 <div>
