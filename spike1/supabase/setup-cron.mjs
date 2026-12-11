@@ -27,6 +27,9 @@ try { await q("select cron.unschedule(jobid) from cron.job where jobname = 'sina
 // pg_net defaults to a 5s timeout, which every tick used to blow past — the response
 // was discarded and the request replayed, so each minute ran twice. 50s covers a real
 // publish while still finishing inside the one-minute schedule.
+// sinaracast_tick_gate() (migration 2026-12-12-cron-gate.sql) keeps the call from
+// happening at all on minutes with nothing to do, which is most of them: every call
+// spends Vercel Hobby's 4h/30d Active CPU allowance.
 const command = `select net.http_post(
   url := '${ENDPOINT}',
   headers := jsonb_build_object(
@@ -35,7 +38,8 @@ const command = `select net.http_post(
   ),
   body := '{}'::jsonb,
   timeout_milliseconds := 50000
-);`;
+)
+where public.sinaracast_tick_gate();`;
 await q("select cron.schedule('sinaracast-tick', '* * * * *', $job$" + command + "$job$);");
 
 const { rows } = await q("select jobid, jobname, schedule, active from cron.job where jobname = 'sinaracast-tick';");

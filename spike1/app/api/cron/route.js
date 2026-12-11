@@ -58,7 +58,8 @@ function isFireDay(rule, dow, today, nowWib) {
   return false;
 }
 
-// Called every minute by Supabase pg_cron (pg_net). Publishes rules due now (WIB),
+// Called by Supabase pg_cron (pg_net) on minutes where sinaracast_tick_gate() finds work
+// (a slot window, a due post, a 10-minute heartbeat). Publishes rules due now (WIB),
 // idempotent per rule/day via claim_key.
 export async function POST(request) {
   if (!safeEqual(request.headers.get("x-cron-secret"), CRON_SECRET)) {
