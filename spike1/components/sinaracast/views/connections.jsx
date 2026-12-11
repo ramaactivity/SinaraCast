@@ -315,6 +315,7 @@ export function ConnectionsView() {
       <MoveBrandModal c={moveAcct} brands={brands} onClose={() => setMoveAcct(null)} onMove={moveToBrand} onCreateMove={async (c, name) => { try { const id = await createBrand(name); await setChannelBrand(c._id, id); await app.reload(); app.toast(t("Brand dibuat & akun dipindahkan"), "success"); } catch (e) { app.toast(t("Gagal: {0}", [e.message || e]), "error"); } setMoveAcct(null); }} />
       <NameModal cfg={nameModal} onClose={() => setNameModal(null)} onSave={saveBrandName} />
       <Modal open={addOpen} onClose={() => setAddOpen(false)} width={400}>
+        <div style={{ padding: 24 }}>
         <SectionTitle sub={t("Pilih platform akun yang mau disambungkan")}>{t("Tambah akun")}</SectionTitle>
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {[["instagram", "Instagram", () => app.connectChannel()], ["tiktok", "TikTok", () => app.connectTikTokChannel()], ["threads", "Threads", () => app.connectThreadsChannel()]].map(([p, label, go]) => (
@@ -322,6 +323,7 @@ export function ConnectionsView() {
               <PlatIcon p={p} size={20} /> <span style={{ flex: 1 }}>{t("Sambungkan {0}", [label])}</span> <Icons.chevRight size={16} style={{ color: "var(--ink-400)" }} />
             </button>
           ))}
+        </div>
         </div>
       </Modal>
     </div>

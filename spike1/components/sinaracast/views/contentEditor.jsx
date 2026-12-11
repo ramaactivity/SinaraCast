@@ -324,7 +324,7 @@ export function ContentEditorView() {
             <Field label={t("Desain (Canva / Drive)")} style={{ marginTop: 14 }}><Input value={designUrl} onChange={(e) => setDesignUrl(e.target.value)} icon={<Icons.image size={16} />} placeholder="https://canva.com/…" /></Field>
           </Panel>
           </> : (
-            <button onClick={() => setMoreOpen(true)} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 48, border: "1.5px dashed var(--line)", borderRadius: 16, background: "transparent", color: "var(--ink-600)", fontFamily: FCE, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+            <button onClick={() => setMoreOpen(true)} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 48, border: "1.5px dashed var(--ink-300)", borderRadius: 16, background: "var(--raise)", color: "var(--ink-600)", fontFamily: FCE, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
               <Icons.plus size={15} /> {t("Detail lainnya: strategi, papan visual, tautan produksi")}
             </button>
           )}
